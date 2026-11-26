@@ -1,0 +1,213 @@
+{
+ "app": "Ford_GTL_Label_Manager",
+ "master": {
+  "SUP": {
+   "GH1DA": {
+    "supplier": "GH1DA",
+    "supplier_name": "ALTAN PLASTIK"
+   },
+   "GPAMA": {
+    "supplier": "GPAMA",
+    "supplier_name": "FEKA OTOMOTIV"
+   }
+  },
+  "CUS": {
+   "D1D4F": {
+    "cust_code": "D1D4F",
+    "customer": "FORD GOLCUK"
+   },
+   "0134U": {
+    "cust_code": "0134U",
+    "customer": "FORD ASC HUPPERTS COLOGNE XQ"
+   }
+  },
+  "PRT": {
+   "PZ31-AZ-HC": {
+    "part": "PZ31-AZ-HC",
+    "description": "ARMLESS",
+    "quantity": "150",
+    "uom": "EA",
+    "container": "FT082",
+    "gross_weight": "300",
+    "dock_code": "UA",
+    "storage_loc": "FT-18-50",
+    "weight_unit": "KG",
+    "sup_part": "SUPPLIER NO"
+   },
+   "RB3G-8C045-AA": {
+    "part": "RB3G-8C045-AA",
+    "description": "PART DESC",
+    "quantity": "120",
+    "uom": "EA",
+    "container": "F3",
+    "gross_weight": "44",
+    "dock_code": "XQ",
+    "storage_loc": "STR LOC",
+    "weight_unit": "KG",
+    "sup_part": ""
+   }
+  }
+ },
+ "settings": {
+  "region": "EU",
+  "label_size": "auto",
+  "page_mode": "a4",
+  "serial_bc_di": false,
+  "label_w_mm": 203.2,
+  "label_h_mm": 148.08,
+  "box_h_mm": 74.04,
+  "offset_x_mm": 0,
+  "offset_y_mm": 0,
+  "xdim": 0.015,
+  "border": true,
+  "slashed_zero": true,
+  "half_mode": "cut",
+  "serial_digits": 9
+ },
+ "next_serial": 4,
+ "jobs": [
+  {
+   "at": "2026-11-26T20:33:30.671Z",
+   "by": "",
+   "file": "GTL_Labels_20261126_233328.pdf",
+   "count": 1,
+   "labels": [
+    {
+     "s": "S000000003",
+     "p": "RB3G-8C045-AA",
+     "q": "120",
+     "t": "CONTAINER",
+     "h": false
+    }
+   ],
+   "serials": [
+    "S000000003"
+   ]
+  },
+  {
+   "at": "2026-11-26T20:32:52.306Z",
+   "by": "",
+   "file": "GTL_Labels_20261126_233248.pdf",
+   "count": 1,
+   "labels": [
+    {
+     "s": "S000000002",
+     "p": "RB3G-8C045-AA",
+     "q": "120",
+     "t": "CONTAINER",
+     "h": false
+    }
+   ],
+   "serials": [
+    "S000000002"
+   ]
+  },
+  {
+   "at": "2026-11-26T20:09:11.457Z",
+   "by": "",
+   "file": "GTL_Labels_20261126_230910.pdf",
+   "count": 1,
+   "labels": [
+    {
+     "s": "S000000001",
+     "p": "PZ31-AZ-HC",
+     "q": "150",
+     "t": "CONTAINER",
+     "h": false
+    }
+   ],
+   "serials": [
+    "S000000001"
+   ]
+  }
+ ],
+ "draft": [
+  {
+   "supplier": "GPAMA",
+   "supplier_name": "FEKA OTOMOTIV",
+   "cust_code": "0134U",
+   "customer": "FORD ASC HUPPERTS COLOGNE XQ",
+   "part": "RB3G-8C045-AA",
+   "description": "PART DESC",
+   "quantity": "120",
+   "uom": "EA",
+   "container": "F3",
+   "gross_weight": "44",
+   "dock_code": "XQ",
+   "storage_loc": "STR LOC",
+   "weight_unit": "KG",
+   "sup_part": "",
+   "delivery_doc": "190055",
+   "line_feed": "",
+   "label_type": "CONTAINER",
+   "label_date": "26NOV2026",
+   "copies": "1",
+   "half_size": false,
+   "lot": "",
+   "exp_date": "",
+   "cash_date": "",
+   "shift": "",
+   "work_center": "",
+   "control_item": false,
+   "part_control": "",
+   "finis": "",
+   "gpirs": "",
+   "license_plate": "",
+   "make_origin": "",
+   "eng_alert": "",
+   "serial_di": "",
+   "serial": ""
+  }
+ ],
+ "checks": [
+  {
+   "files": 1,
+   "total": 9,
+   "ok": 0,
+   "err": 9,
+   "at": "2026-11-26T20:44:26.649Z"
+  },
+  {
+   "files": 1,
+   "total": 1,
+   "ok": 1,
+   "err": 0,
+   "at": "2026-11-26T20:36:20.895Z"
+  },
+  {
+   "files": 2,
+   "total": 2,
+   "ok": 2,
+   "err": 0,
+   "at": "2026-11-26T20:35:13.818Z"
+  },
+  {
+   "files": 2,
+   "total": 2,
+   "ok": 0,
+   "err": 2,
+   "at": "2026-11-26T20:34:45.755Z"
+  },
+  {
+   "files": 2,
+   "total": 2,
+   "ok": 0,
+   "err": 2,
+   "at": "2026-11-26T20:34:16.771Z"
+  },
+  {
+   "files": 1,
+   "total": 1,
+   "ok": 0,
+   "err": 1,
+   "at": "2026-11-26T20:33:08.067Z"
+  },
+  {
+   "files": 1,
+   "total": 9,
+   "ok": 0,
+   "err": 9,
+   "at": "2026-11-26T20:28:03.974Z"
+  }
+ ]
+}

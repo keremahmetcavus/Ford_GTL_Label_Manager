@@ -1,0 +1,43 @@
+FORD GTL LABEL MANAGER (Python masaüstü)
+========================================
+Ford BAO-1122-L (1 Temmuz 2026) Global Transport Label – etiket oluşturma ve tedarikçi etiketi denetimi.
+GTL sertifikasyon dökümanlarındaki (Technical Requirements & FAQ, Technical Checks, QR Code Requirements,
+Label Quick Reference Guide, FAQ 30.09.2026) kurallar uygulanır. İnternet gerekmez.
+
+ÇALIŞTIRMA
+  Ford_GTL_Label_Manager.bat   -> gerekli Python paketleri yoksa kurar, uygulamayı açar
+  veya:  python main.py
+  Gereksinim: Python 3.10+ (paketler requirements.txt içinde)
+
+EXE (PYTHON KURULU OLMAYAN BİLGİSAYARLAR)
+  dist\Ford_GTL_Label_Manager.exe tek dosyadır; başka bir bilgisayara kopyalayıp çift tıklayın.
+  Veriler exe'nin yanındaki "data" klasöründe tutulur – exe'yi yazma izni olan bir klasöre koyun
+  (ör. Masaüstü veya C:\GTL), "Program Files" altına koymayın. Taşırken data klasörünü de taşıyın.
+  Kendi kendini test: Ford_GTL_Label_Manager.exe --selftest  (sonuç selftest.txt)
+  Yeniden derlemek için: build_exe.bat  (Python gerekir, sadece derleme yapan bilgisayarda)
+
+MENÜLER
+  Genel Bakış     : basım / denetim özeti, uygulanan 2026 kuralları
+  Etiket Oluştur  : grid, anaveriden otomatik doldurma, Excel şablon, canlı önizleme + kontrol listesi,
+                    PDF (A4 veya etiket boyutunda sayfa), Mixed-Master yükleme listesi, sertifika paketi
+  Etiket Denetimi : PDF / görüntü etiketleri QR, Code 128, okunur yazı, ölçü ve sertifikasyon kurallarına
+                    göre denetler, hataları numaralı işaretler, PDF rapor kaydeder
+  Ana Veri        : Tedarikçi / Müşteri / Parça (Excel'e aktar / Excel'den yükle)
+  Basım Geçmişi   : basılan seri numaraları (365 gün tekrar kontrolü)
+  Ayarlar         : sevkiyat bölgesi, etiket boyutu, baskı, seri no sayacı, yedek al / geri yükle
+
+ÖNEMLİ KURALLAR (2026)
+  • Bölge: Avrupa & Güney Amerika -> D1'de ASN (N) + Code 128; diğer bölgeler -> Line Feed Loc 2 (20L)
+  • Boyut: Amerika, Asya-Pasifik, Afrika 4x6"; Avrupa ve diğerleri 6x8" / A5
+  • Seri DI: Container S/3S, Master M/4S, Mixed 5S, Mixed-Master M/4S, ILVS Mixed-Master G (yalnız K.Amerika)
+  • QR: Ford şablonundaki DI'lar (P Q V D 8V B Z L 1L + N/20L + seri) değer yoksa boş bırakılarak korunur
+  • 1D seri barkodu: DI'sız seri no (ILVS'de G dahil) – Ayarlar'dan değiştirilebilir
+  • Sertifikasyon gönderimi: her etiket ayrı PDF, ad TedarikçiKodu_Container / _Master / _MixedMaster
+
+VERİLER
+  Anaveri, ayarlar, seri no sayacı ve geçmiş: data\gtl_data.json (bu klasörde).
+  Ayarlar > "Yedek Al" ile düzenli yedek alın.
+
+YAZDIRMA
+  PDF'i yazdırırken ölçek %100 / "Gerçek boyut" seçin. Termal etiket yazıcısı için
+  Ayarlar > Sayfa düzeni > "Etiket boyutunda sayfa" seçin.
