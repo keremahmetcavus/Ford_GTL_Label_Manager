@@ -11,10 +11,13 @@ import math
 import os
 import re
 
-import numpy as np
-from PIL import Image, ImageDraw, ImageFont
-
 from .core import FONT_DIR, setup_fonts
+from .lazy import LazyModule
+
+np = LazyModule("numpy")  # açılışı hızlandırmak için ilk kullanımda yüklenir
+Image = LazyModule("PIL.Image")
+ImageDraw = LazyModule("PIL.ImageDraw")
+ImageFont = LazyModule("PIL.ImageFont")
 
 RS, GS, EOT = "\x1e", "\x1d", "\x04"
 MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
@@ -476,8 +479,10 @@ def check_label(res, std, codes, tokens, g, ppi, opts, text_src, size_known):
         if "-" in Bv:
             add(HATA, "QR Container (B)", "5.7.2", "Barkodda container base-suffix BOŞLUK ile ayrılmalı", Bv.replace("-", " "), Bv, qbox)
         sg = [x for x in re.split(r"\s+", Bv.replace("-", " ")) if x]
-        if sg and (len(sg[0]) > 9 or (len(sg) > 1 and len(sg[1]) > 5) or len(sg) > 2):
-            add(HATA, "QR Container (B)", "5.7.2", "Container base en fazla 9, suffix en fazla 5 karakter", "BASE(9) SUFFIX(5)", Bv, qbox)
+        base_max = 8 if region == "EU" else 9  # BAO-1122-L 5.7.2: Avrupa'da base en fazla 8
+        if sg and (len(sg[0]) > base_max or (len(sg) > 1 and len(sg[1]) > 5) or len(sg) > 2):
+            add(HATA, "QR Container (B)", "5.7.2", "Container base en fazla %d%s, suffix en fazla 5 karakter" % (base_max, " (Avrupa)" if region == "EU" else ""),
+                "BASE(%d) SUFFIX(5)" % base_max, Bv, qbox)
     if Z:
         if not re.match(r"^\d+$", Z):
             add(HATA, "QR Gross Weight (Z)", "5.7.3", "Ağırlık tam sayı olmalı (ondalık yok)", "tam sayı", Z, qbox)

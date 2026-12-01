@@ -86,7 +86,7 @@ FIELDS = [
     F("description", "Description", "B1", True, True, "", 36, "A/N", "7", "10-12", "0.182", "Parça açıklaması (maks 36)", group="PRT", aliases=["desc"]),
     F("quantity", "Quantity", "C2", True, True, "Q", 6, "N", "2", "34-38", "0.483", "Miktar (sadece sayı, maks 6)", group="PRT", aliases=["qty"]),
     F("uom", "UoM", "C2", False, False, "", 3, "A/N", "4", "16-18", "", "Birim (EA/PC ise gerekmez), barkodlanmaz", group="PRT", combo=True),
-    F("container", "Container", "E1", True, True, "B", 15, "A/N", "5", "10-14", "0.182", "Ambalaj BASE-SUFFIX (base ≤9, suffix ≤5)", group="PRT", combo=True),
+    F("container", "Container", "E1", True, True, "B", 15, "A/N", "5", "10-14", "0.182", "Ambalaj BASE-SUFFIX (base ≤9, Avrupa'da ≤8; suffix ≤5)", group="PRT", combo=True),
     F("gross_weight", "Gross Weight", "E1", True, True, "Z", 10, "N", "4", "12-16", "0.212", "Brüt ağırlık, tam sayı", group="PRT", combo=True),
     F("dock_code", "Dock Code", "F2", False, True, "1L", 2, "A/N", "1-1.5", "46-50", "0.729", "Dock code (maks 2)", group="PRT", combo=True),
     F("storage_loc", "Storage Loc", "C1", False, True, "L", 10, "A/N", "3", "20-24", "0.303", "Storage location (maks 10)", group="PRT", combo=True),
@@ -356,8 +356,9 @@ def validate_row(raw: dict, region: str = "EU"):
         if len(cs) > 2:
             err["container"] = "Sadece BASE-SUFFIX (tek tire) olmalı"
         else:
-            if len(cs[0]) > 9:
-                err["container"] = "Container base en fazla 9 karakter"
+            base_max = 8 if region == "EU" else 9  # BAO-1122-L 5.7.2: base en fazla 9, Avrupa'da 8
+            if len(cs[0]) > base_max:
+                err["container"] = "Container base en fazla %d karakter%s" % (base_max, " (Avrupa)" if region == "EU" else "")
             if len(cs) == 2 and len(cs[1]) > 5:
                 err["container"] = "Container suffix en fazla 5 karakter"
         norm["container"] = "-".join(cs)
@@ -461,7 +462,7 @@ def readable(p) -> str:
 
 def normalize_master(g, raw: dict):
     keys = MASTER[g]["keys"]
-    norm, err, _ = validate_row(raw)
+    norm, err, _ = validate_row(raw, "NA")  # anaveri bölgeden bağımsız: en geniş sınırla doğrulanır (Avrupa sınırı etiket satırında)
     e2 = {k: m for k, m in err.items() if k in keys and not _is_blank(raw.get(k))}
     if _is_blank(raw.get(keys[0])):
         e2[keys[0]] = "Anahtar alan boş olamaz"

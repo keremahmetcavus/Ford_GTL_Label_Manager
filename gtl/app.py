@@ -5,7 +5,7 @@ import getpass
 import os
 import sys
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QIcon, QPalette
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QPushButton,
                                QStackedWidget, QVBoxLayout, QWidget)
@@ -121,29 +121,46 @@ class MainWindow(QMainWindow):
         tl.addWidget(av)
         cl.addWidget(top)
 
+        # Sayfalar: açılışta yalnız ilk sayfa kurulur, diğerleri pencere göründükten hemen sonra sırayla
+        # (build_rest) ya da ilk açıldıklarında kurulur. Açılışı hızlandırır; görünüm ve davranış aynıdır.
         self.stack = QStackedWidget()
-        self.pages = {
-            "dash": DashboardPage(self.store, self.go),
-            "labels": LabelsPage(self.store),
-            "check": CheckPage(self.store),
-            "master": MasterPage(self.store),
-            "hist": HistoryPage(self.store),
-            "set": SettingsPage(self.store),
+        self.factories = {
+            "dash": lambda: DashboardPage(self.store, self.go),
+            "labels": lambda: LabelsPage(self.store),
+            "check": lambda: CheckPage(self.store),
+            "master": lambda: MasterPage(self.store),
+            "hist": lambda: HistoryPage(self.store),
+            "set": lambda: SettingsPage(self.store),
         }
-        for p in self.pages.values():
-            self.stack.addWidget(p)
+        self.pages = {}
+        self.page("labels")
         cl.addWidget(self.stack, 1)
         rl.addWidget(content, 1)
         self.setCentralWidget(root)
         set_toast(Toast(self))
         self.store.on(self.on_store)
-        self.pages["check"].checked.connect(lambda _: self.pages["dash"].render())
         self.resize(1500, 920)
         self.go("labels")
 
+    def page(self, key):
+        p = self.pages.get(key)
+        if p is None:
+            p = self.pages[key] = self.factories[key]()
+            self.stack.addWidget(p)
+            if key == "check":
+                p.checked.connect(lambda _: self.pages["dash"].render() if "dash" in self.pages else None)
+        return p
+
+    def build_rest(self):
+        """Kalan sayfaları olay döngüsünü kilitlemeden birer birer kurar."""
+        rest = [k for k, *_ in NAV if k not in self.pages]
+        if rest:
+            self.page(rest[0])
+            QTimer.singleShot(0, self.build_rest)
+
     def go(self, key):
         self.navbtn[key].setChecked(True)
-        page = self.pages[key]
+        page = self.page(key)
         self.stack.setCurrentWidget(page)
         meta = next(n for n in NAV if n[0] == key)
         self.crumb1.setText(meta[3])
@@ -160,13 +177,14 @@ class MainWindow(QMainWindow):
             page.sync_region()
 
     def on_store(self):
-        self.pages["master"].on_store_changed()
+        if "master" in self.pages:
+            self.pages["master"].on_store_changed()
 
     def global_search(self):
         q = self.search.text().strip()
         if q:
             self.go("hist")
-            self.pages["hist"].set_query(q)
+            self.page("hist").set_query(q)
 
     def closeEvent(self, e):
         try:
@@ -198,4 +216,5 @@ def main():
     setup_fonts()
     w = MainWindow()
     w.show()
+    QTimer.singleShot(0, w.build_rest)
     sys.exit(app.exec())
