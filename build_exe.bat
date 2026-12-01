@@ -1,8 +1,6 @@
 @echo off
-rem Ford GTL Label Manager - tek dosyalik exe derler (dist\Ford_GTL_Label_Manager.exe)
+rem Ford GTL Label Manager - tasinabilir klasor paketini derler (dist\Ford_GTL_Label_Manager\ + zip)
 cd /d "%~dp0"
 python -m pip install -r requirements.txt pyinstaller
-python -m PyInstaller gtl_label_manager.spec --noconfirm --clean
-echo.
-echo Hazir: dist\Ford_GTL_Label_Manager.exe
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0build.ps1"
 pause

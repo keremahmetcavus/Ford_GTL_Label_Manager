@@ -1,8 +1,10 @@
 # -*- mode: python ; coding: utf-8 -*-
-# PyInstaller yapılandırması – tek dosyalık Windows exe (Python kurulu olmayan bilgisayarlar için)
-# Derleme:  build_exe.bat   (veya: python -m PyInstaller gtl_label_manager.spec --noconfirm)
+# PyInstaller yapılandırması – taşınabilir (portable) klasör paketi, Python kurulu olmayan bilgisayarlar için
+# Derleme:  build.ps1 / build_exe.bat   (veri klasörünü koruyarak derler ve zip üretir)
+# Çıktı:    dist\Ford_GTL_Label_Manager\Ford_GTL_Label_Manager.exe + _internal\  – klasör olduğu gibi kopyalanır,
+#           kurulum ve yönetici yetkisi gerekmez. Veri exe'nin yanındaki data\ klasöründedir.
 
-from PyInstaller.utils.hooks import collect_dynamic_libs
+from PyInstaller.utils.hooks import collect_dynamic_libs, collect_submodules
 
 datas = [("fonts", "fonts"), ("assets", "assets")]
 binaries = collect_dynamic_libs("zxingcpp") + collect_dynamic_libs("pymupdf")
@@ -24,7 +26,10 @@ a = Analysis(
     pathex=["."],
     binaries=binaries,
     datas=datas,
-    hiddenimports=["zxingcpp", "pymupdf", "qrcode.util", "reportlab.graphics.barcode"],
+    hiddenimports=["zxingcpp", "pymupdf", "qrcode.util", "reportlab.graphics.barcode",
+                   "numpy", "PIL.Image", "PIL.ImageDraw", "PIL.ImageFont", "openpyxl"]
+                  # NumPy 2.x iç modülleri (PyInstaller 6.5 kancası bunları kendiliğinden toplamıyor)
+                  + collect_submodules("numpy._core") + collect_submodules("numpy.linalg"),
     excludes=excludes,
     noarchive=False,
 )
@@ -32,12 +37,18 @@ pyz = PYZ(a.pure)
 exe = EXE(
     pyz,
     a.scripts,
-    a.binaries,
-    a.datas,
     [],
+    exclude_binaries=True,
     name="Ford_GTL_Label_Manager",
     icon="assets/app.ico",
     console=False,
     upx=False,
-    runtime_tmpdir=None,
 )
+
+# Kullanılmayan Qt kütüphaneleri, eklentileri ve çevirileri paketten çıkarılır (boyut + açılış hızı)
+DROP = ("Qt6WebEngine", "Qt6Quick", "Qt6Qml", "Qt6Pdf", "Qt6Network", "Qt6Svg", "Qt6OpenGL", "Qt6VirtualKeyboard",
+        "opengl32sw", "translations", "qdirect2d", "qminimal", "qoffscreen", "qwebgl")
+a.binaries = [b for b in a.binaries if not any(k.lower() in b[0].lower() for k in DROP)]
+a.datas = [d for d in a.datas if not any(k.lower() in d[0].lower() for k in DROP)]
+
+coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="Ford_GTL_Label_Manager")

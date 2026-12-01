@@ -9,12 +9,16 @@ Label Quick Reference Guide, FAQ 30.09.2026) kurallar uygulanır. İnternet gere
   veya:  python main.py
   Gereksinim: Python 3.10+ (paketler requirements.txt içinde)
 
-EXE (PYTHON KURULU OLMAYAN BİLGİSAYARLAR)
-  dist\Ford_GTL_Label_Manager.exe tek dosyadır; başka bir bilgisayara kopyalayıp çift tıklayın.
-  Veriler exe'nin yanındaki "data" klasöründe tutulur – exe'yi yazma izni olan bir klasöre koyun
-  (ör. Masaüstü veya C:\GTL), "Program Files" altına koymayın. Taşırken data klasörünü de taşıyın.
+EXE – TAŞINABİLİR (PORTABLE) PAKET (PYTHON KURULU OLMAYAN BİLGİSAYARLAR)
+  dist\Ford_GTL_Label_Manager\ klasörünün TAMAMINI (exe + _internal) USB belleğe veya başka bir bilgisayara
+  kopyalayın ve Ford_GTL_Label_Manager.exe'ye çift tıklayın (~1 sn'de açılır). Dağıtmak için hazır zip:
+  dist\Ford_GTL_Label_Manager_portable.zip – açıp içindeki klasörü kullanın.
+  Kurulum ve yönetici yetkisi gerekmez. Veriler exe'nin yanındaki "data" klasöründe tutulur – programı
+  yazma izni olan bir klasöre koyun (ör. Masaüstü veya C:\GTL), "Program Files" altına koymayın.
+  Taşırken data klasörünü de taşıyın. Zip'te veri yoktur (temiz kurulum).
   Kendi kendini test: Ford_GTL_Label_Manager.exe --selftest  (sonuç selftest.txt)
-  Yeniden derlemek için: build_exe.bat  (Python gerekir, sadece derleme yapan bilgisayarda)
+  Yeniden derlemek için: build_exe.bat veya build.ps1  (Python gerekir, sadece derleme yapan bilgisayarda;
+  dist\Ford_GTL_Label_Manager\data klasörü derleme sırasında korunur)
 
 MENÜLER
   Genel Bakış     : basım / denetim özeti, uygulanan 2026 kuralları

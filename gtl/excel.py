@@ -3,19 +3,20 @@ from __future__ import annotations
 
 import io
 
-from openpyxl import Workbook, load_workbook
-from openpyxl.styles import Alignment, Font, PatternFill
-from openpyxl.utils import get_column_letter
 
 from .core import (FBK, FIELD_GROUP, FIELDS, GROUP_BY_CODE, GROUP_TITLE, HEADER_LOOKUP, MASTER, norm_header,
                    parse_bool_safe, to_text)
 
 
 def _fill(hex_color):
+    from openpyxl.styles import PatternFill
     return PatternFill("solid", fgColor=hex_color.lstrip("#").upper())
 
 
 def template_workbook(rows, master) -> bytes:
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font
+    from openpyxl.utils import get_column_letter
     wb = Workbook()
     ws = wb.active
     ws.title = "Labels"
@@ -77,6 +78,7 @@ def _sheet_rows(ws):
 
 
 def read_template(path):
+    from openpyxl import load_workbook
     wb = load_workbook(path, data_only=True)
     ws = wb["Labels"] if "Labels" in wb.sheetnames else wb[wb.sheetnames[0]]
     aoa = _sheet_rows(ws)
@@ -113,6 +115,9 @@ def read_template(path):
 
 
 def export_master(master) -> bytes:
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    from openpyxl.utils import get_column_letter
     wb = Workbook()
     wb.remove(wb.active)
     for g, m in MASTER.items():
@@ -130,6 +135,7 @@ def export_master(master) -> bytes:
 
 
 def read_master(path):
+    from openpyxl import load_workbook
     """[(grup, satır_no, raw)] ve hata listesi döndürür."""
     wb = load_workbook(path, data_only=True)
     out, bad = [], []
