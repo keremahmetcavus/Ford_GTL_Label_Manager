@@ -315,11 +315,12 @@ SPEC_HTML = """
 • <b>Etiket boyutu:</b> Kuzey & Güney Amerika, Asya-Pasifik, Afrika 4×6"; diğerleri (Avrupa) 6×8" / A5 (203.2 × 148.08 mm). Bölgeler arası sevkiyatta iki boyut da kabul edilir.<br>
 • <b>D1 bloğu:</b> Avrupa & Güney Amerika: Delivery Doc/ASN (N, maks 8) + Code 128; diğer bölgeler: Line Feed Loc 2 (20L, maks 10). Mevcutsa ikisi de QR'a yazılabilir.<br>
 • <b>Seri DI:</b> Container S/3S • Master M/4S • Mixed 5S • Mixed-Master M/4S • ILVS Mixed-Master (yalnız K.Amerika) G. QR'da tam olarak bir seri DI.<br>
+• <b>Mixed / Mixed-Master:</b> karışık yükteki her kutuya kendi parça no ve miktarıyla <b>Mixed (5S)</b> etiketi; yükün tamamına <b>Mixed-Master</b> etiketi – parça no, açıklama ve miktar <b>yok</b> (QR'da P ve Q boş, okunur yazı yok). Ford GTL sertifikasyon geri bildirimi.<br>
 • <b>QR:</b> ISO/IEC 15434 Format 06 <code>[)&gt;&lt;RS&gt;06&lt;GS&gt;…&lt;RS&gt;&lt;EOT&gt;</code>, Q hata düzeltme, 2.586 × 2.549", modül ≈ 0.035".
 Ford şablonundaki DI'lar (P Q V D 8V B Z L 1L + N/20L + seri) değer yoksa boş bırakılarak yerinde tutulur; DI ile değer arasında boşluk yok; tekrar eden / tanımsız DI yok.<br>
 • <b>Tarih:</b> QR'da YYMMDD (D260827), etikette DDMMMYYYY (27AUG2026).<br>
 • <b>Parça no:</b> etikette önek / gövde / sonek üç satır (sol / orta / sağ), QR'da boşlukla ayrılmış.<br>
-• <b>1D seri barkodu:</b> Code 128, ≥ 0.35" yükseklik, iki yanda ≥ 0.25" boşluk; sertifikasyon kontrolünde DI'sız seri no (ILVS'de G dahil).<br>
+• <b>1D seri barkodu:</b> Code 128, ≥ 0.35" yükseklik, iki yanda ≥ 0.25" boşluk; sertifikasyon kontrolünde DI'sız seri no; <b>Mixed-Master'da M/4S, ILVS'de G barkodun başında</b> (BAO §4.2; DI okunur satıra basılmaz).<br>
 • <b>Code 128:</b> X boyutu 0.010–0.017", % / $ + yasak, GS1 (FNC1) yasak, en az "C" tarama notu.<br>
 • <b>Gönderim:</b> her etiket ayrı dosya (PDF; raster ise ≥ 300 DPI), ad: TedarikçiKodu_Container / _Master / _MixedMaster → MGTL@ford.com.<br>
 • Karışık yüklerde yükleme listesi (okunur yazı + Code 128: parça, miktar, kutu sayısı) yüke eklenir.</p>
@@ -390,7 +391,7 @@ class SettingsPage(QWidget):
         self.border = QCheckBox("Çerçeve / kesim çizgisi")
         self.slashed = QCheckBox("Sıfırları eğik çizgili bas (şartname: slash zero)")
         self.serial_di = QCheckBox("Seri no barkoduna DI ekle (S/M/5S…)")
-        self.serial_di.setToolTip("GTL Technical Checks 5: 1D seri barkodu DI'sız seri no içerir (ILVS'de G dahil). Sadece müşteriniz isterse açın.")
+        self.serial_di.setToolTip("GTL Technical Checks 5: 1D seri barkodu DI'sız seri no içerir. Mixed-Master (M/4S) ve ILVS (G) etiketlerinde DI her zaman eklenir. Diğer tipler için sadece müşteriniz isterse açın.")
         f2.addRow("Sayfa düzeni", self.page_mode)
         f2.addRow("Kutu etiketi baskı şekli", self.half_mode)
         f2.addRow("Baskı kaydırma X / Y mm", off)

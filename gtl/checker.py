@@ -433,16 +433,17 @@ def check_label(res, std, codes, tokens, g, ppi, opts, text_src, size_known):
     if region not in REGION_NAMES:
         region = "NA" if ("20L" in D and "N" not in D) else ("EU" if "N" in D else ("EU" if std["w"] >= 7 else "NA"))
     res["region"] = region
-    mixed = sdi in ("5S", "G")
     if qrs and elems:
         names = {"P": "Part", "Q": "Quantity", "V": "Supplier", "D": "Date", "8V": "Customer", "B": "Container", "Z": "Gross Weight",
                  "L": "Storage Loc", "1L": "Dock Code", "N": "ASN", "20L": "Line Feed Loc 2"}
         need = TEMPLATE_DIS + (["N"] if region in ("EU", "SA") else ["20L"])
         for di in need:
+            if di in ("P", "Q"):
+                continue  # P/Q etiket tipine bağlı: etiket tipi belirlendikten sonra denetlenir (aşağıda)
             if di not in D:
                 blank = " (değer yoksa DI boş değerle yerinde kalmalı)" if di in BLANK_OK else ""
                 add(HATA, "QR %s (%s)" % (names[di], di), "Technical Checks 1", "Ford QR şablonundaki zorunlu veri tanımlayıcısı yok" + blank, di + "…", "-", qbox)
-            elif D[di].strip() == "" and di not in BLANK_OK and not (mixed and di in ("P", "Q")):
+            elif D[di].strip() == "" and di not in BLANK_OK:
                 add(HATA, "QR %s (%s)" % (names[di], di), "4.2", "Zorunlu veri tanımlayıcısının değeri boş", di + "<değer>", di, qbox)
         if region in ("EU", "SA") and "N" in D and not D["N"].strip():
             add(UYARI, "QR ASN (N)", "5.6.1", "%s sevkiyatında ASN numarası beklenir (boş)" % REGION_NAMES[region], "N<ASN>", "N", qbox)
@@ -518,6 +519,22 @@ def check_label(res, std, codes, tokens, g, ppi, opts, text_src, size_known):
         if m:
             lt_hint, lt_src = FILE_TYPE[m.group(1)], "dosya adı"
     res["label_type"] = lt_hint or ""
+    # Mixed-Master (M/4S) ve ILVS (G) karışık yükün tamamını temsil eder: parça no ve miktar taşımaz (QR'da P/Q boş veya yok),
+    # 1D seri barkodu DI ile başlar (Ford GTL sertifikasyon geri bildirimi, BAO §4.2). Mixed (5S) kutu etiketinde P/Q boş olabilir,
+    # diğer tiplerde P ve Q zorunlu.
+    mm = lt_hint == "MIXED-MASTER" or sdi == "G"
+    mixed = sdi == "5S"
+    if qrs and elems:
+        for di, nm in (("P", "Part"), ("Q", "Quantity")):
+            if mm:
+                if D.get(di, "").strip():
+                    add(HATA, "QR %s (%s)" % (nm, di), "GTL geri bildirimi / 4.2",
+                        "Mixed-Master etiketi karışık yükün tamamını temsil eder: parça no / miktar olmamalı (QR'da ve okunur yazıda); "
+                        "parça ve miktar Mixed (5S) kutu etiketlerinde yer alır", di + " (boş) veya yok", di + D[di], qbox)
+            elif di not in D:
+                add(HATA, "QR %s (%s)" % (nm, di), "Technical Checks 1", "Ford QR şablonundaki zorunlu veri tanımlayıcısı yok", di + "…", "-", qbox)
+            elif D[di].strip() == "" and not mixed:
+                add(HATA, "QR %s (%s)" % (nm, di), "4.2", "Zorunlu veri tanımlayıcısının değeri boş", di + "<değer>", di, qbox)
     if sdi and lt_hint and sdi not in SERIAL_DI_BY_TYPE[lt_hint] and not (lt_hint == "CONTAINER" and lt_src == "etiketteki tip yazısı"):
         add(HATA, "QR Serial (etiket tipi)", "Technical Checks 2", "Seri DI etiket tipine uymuyor (%s: %s)" % (lt_src, lt_hint),
             " / ".join(SERIAL_DI_BY_TYPE[lt_hint]), sdi, qbox)
@@ -527,18 +544,22 @@ def check_label(res, std, codes, tokens, g, ppi, opts, text_src, size_known):
     lin = [c for c in codes if c["format"] == "C128"]
     sb = None
     if S:
-        # GTL Technical Checks 5: 1D seri barkodu = normalize seri no (DI'sız); ILVS'de G her iki sembolde
-        exp = sdi + S if sdi == "G" else S
+        # GTL Technical Checks 5: 1D seri barkodu = normalize seri no (DI'sız). Mixed-Master (M/4S) ve ILVS (G): DI barkodun
+        # başında (BAO §4.2, Ford GTL geri bildirimi); okunur satırda DI basılmaz.
+        exp = sdi + S if mm else S
         sb = next((c for c in lin if c["text"] == exp), None)
-        if not sb and sdi != "G":
-            sb = next((c for c in lin if c["text"] == sdi + S), None)
-            if sb:
+        if not sb:
+            sb = next((c for c in lin if c["text"] == (S if mm else sdi + S)), None)
+            if sb and mm:
+                add(HATA, "Seri no barkodu", "4.2 / GTL geri bildirimi",
+                    "Mixed-Master / ILVS etiketinde 1D seri barkodu seri DI (%s) ile başlamalı; DI okunur satıra basılmaz" % sdi, exp, sb["text"], sb["box"])
+            elif sb:
                 add(UYARI, "Seri no barkodu", "Technical Checks 5", "1D seri barkodu DI içeriyor; sertifikasyon örneğinde 1D seri DI'sız (normalize) seri no", S, sb["text"], sb["box"])
         if not sb:
             near = next((c for c in lin if c["text"].endswith(S) or S in c["text"]), None) or \
                 next((c for c in lin if not c["text"].startswith("N") and in_region(c["box"], regs[blocks["serial_bc"]], wh, 0.03)), None)
             if near:
-                msg = "ILVS etiketinde G tanımlayıcısı 1D barkodda da olmalı" if sdi == "G" and near["text"] == S else "Seri no barkodu QR'daki seri no ile aynı değil"
+                msg = "Seri no barkodu QR'daki seri no ile aynı değil"
                 add(HATA, "Seri no barkodu", "Technical Checks 5 / 5.8.1", msg, exp, near["text"], near["box"])
                 sb = near
             else:
