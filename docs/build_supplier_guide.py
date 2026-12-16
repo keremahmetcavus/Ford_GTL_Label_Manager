@@ -141,7 +141,9 @@ def example(label_type, serial="945654145", **kw):
 
 
 EX = {"CONTAINER": example("CONTAINER", "945654145"), "MASTER": example("MASTER", "945654146", quantity="390", gross_weight="812"),
-      "MIXED-MASTER": example("MIXED-MASTER", "945654147", quantity="130", gross_weight="260")}
+      "MIXED": example("MIXED", "945654148"),
+      # Mixed-Master: karışık yükün tamamı – parça no, açıklama ve miktar YOK (Ford GTL geri bildirimi)
+      "MIXED-MASTER": example("MIXED-MASTER", "945654147", part="", description="", quantity="", gross_weight="260")}
 
 
 def label_png(n, dpi=190):
@@ -302,8 +304,9 @@ def build(pages=None):
     st.append(table([["Etiket tipi", "Ne zaman kullanılır?", "Seri no tanımlayıcısı (DI)", "Etikette yazan tip"],
                      ["<b>Container</b>", "Tek bir kutu / kasa / kap. Her kabın üzerine.", "<b>S</b> (veya 3S)", "(yazı yok)"],
                      ["<b>Master</b>", "Aynı parça numarasından oluşan palet / yük. Paletin streç filminin <b>üzerine</b>.", "<b>M</b> (veya 4S)", "MASTER"],
-                     ["<b>Mixed</b>", "Farklı parça numaralarından oluşan karışık yükün tamamı.", "<b>5S</b>", "MIXED"],
-                     ["<b>Mixed-Master</b>", "Karışık yükte her parça numarası için bir özet etiketi (lojistik çapraz sevkiyat için).", "<b>M</b> (veya 4S)", "MIXED MASTER"]],
+                     ["<b>Mixed</b>", "Karışık yükteki her bir kutu / kap. Kutunun kendi parça numarası ve miktarıyla.", "<b>5S</b>", "MIXED"],
+                     ["<b>Mixed-Master</b>", "Farklı parça numaralarından oluşan karışık yükün (paletin) <b>tamamı</b>. "
+                      "Parça numarası ve miktar <b>taşımaz</b>.", "<b>M</b> (veya 4S)", "MIXED MASTER"]],
                     [28 * mm, 72 * mm, 34 * mm, W - 134 * mm]))
     st.append(Spacer(1, 6))
     st.append(callout("info", "Örnek", "Paletinizde 6 kutu aynı parça var: 6 kutunun her birine <b>Container</b> etiketi (her birinin seri numarası farklı) "
@@ -334,10 +337,10 @@ def build(pages=None):
             ["Tedarikçi adı", "A1", "—", "Evet", "35", "Tek satır, İngilizce karakter", "Firma ana verisi", "ORNEK TEDARIKCI AS"],
             ["Müşteri fabrika adı<br/>TO", "A2", "—", "Evet", "30", "<b>FORD</b> ile başlamalı", "Sevk adresi / müşteri ana verisi", "FORD OTOSAN GOLCUK"],
             ["Müşteri kodu<br/>CUST", "A2", "8V", "Evet", "5", "Ford fabrika GSDB kodu", "Müşteri ana verisi / EDI", "XY99Z"],
-            ["Parça açıklaması", "B1", "—", "Evet", "36", "İngilizce", "Malzeme ana verisi", "BRACKET ASSY"],
-            ["Parça numarası<br/>PART (P)", "B1", "P", "Evet", "30", "Ford numarası: ön ek-gövde-sonek", "Malzeme / müşteri malzeme no", "LB5C-3B477-AA"],
+            ["Parça açıklaması", "B1", "—", "Evet*", "36", "İngilizce", "Malzeme ana verisi", "BRACKET ASSY"],
+            ["Parça numarası<br/>PART (P)", "B1", "P", "Evet*", "30", "Ford numarası: ön ek-gövde-sonek", "Malzeme / müşteri malzeme no", "LB5C-3B477-AA"],
             ["Stok yeri<br/>STR LOC 1", "C1", "L", "EDI'de varsa", "10", "Ford EDI'den gelir; yoksa boş", "EDI (call-off) alanı", "25L"],
-            ["Miktar<br/>QTY (Q)", "C2", "Q", "Evet", "6", "Rakam, baştaki sıfırsız", "Sevk edilen miktar", "65"],
+            ["Miktar<br/>QTY (Q)", "C2", "Q", "Evet*", "6", "Rakam, baştaki sıfırsız", "Sevk edilen miktar", "65"],
             ["Ölçü birimi", "C2", "—", "EA/PC değilse", "3", "Sadece yazı; barkoda girmez", "Malzeme ana verisi", "(EA ise boş)"],
             ["ASN / teslimat belgesi<br/>DELIVERY DOC/ASN NUMBER (N)", "D1", "N", "Evet (Avrupa)", "8", "Yazı + Code 128 barkod", "Sevkiyat / ASN numarası", "10867530"],
             ["Etiket tarihi<br/>DATE", "E1", "D", "Evet", "9", "Etikette 27AUG2026, QR'da 260827", "Etiketin basıldığı gün", "27AUG2026"],
@@ -348,6 +351,8 @@ def build(pages=None):
             ["Etiket tipi", "G1", "—", "Master / Mixed", "—", "MASTER, MIXED, MIXED MASTER", "Etiket şablonu seçimi", "MASTER"],
             ["QR kod", "H1", "—", "Evet", "—", "Adım 6'ya bakın", "Yukarıdaki alanlardan üretilir", "—"]]
     st.append(table(rows, [31 * mm, 11 * mm, 13 * mm, 15 * mm, 9 * mm, 37 * mm, 30 * mm, W - 146 * mm]))
+    st.append(P("* <b>Mixed-Master</b> etiketinde parça numarası, açıklama ve miktar <b>basılmaz</b> ve QR'a değer olarak yazılmaz "
+                "(bloklar boş kalır); <b>Mixed</b> etiketinde boş bırakılabilir. Ayrıntı Adım 8'de.", "small"))
     st.append(Spacer(1, 6))
     st.append(P("İsteğe bağlı / koşullu alanlar", "h2"))
     st.append(table([["Alan", "Blok", "QR DI", "Ne zaman?", "Maks"],
@@ -394,7 +399,10 @@ def build(pages=None):
     # ---------------------------------------------------- adım 5
     st += step(5, "Code 128 barkodları ekleyin", "Avrupa etiketinde iki çizgili barkod vardır")
     st.append(table([["Barkod", "Yeri", "Barkoda yazılacak veri", "Örnek veri", "Ölçü"],
-                     ["Seri no barkodu", "F1 (sol alt)", "Seri numarası – <b>tanımlayıcı (S/M/5S) olmadan</b>", "<font name='Courier'>945654145</font>", "Yükseklik ≥ 9 mm (0,35\")"],
+                     ["Seri no barkodu", "F1 (sol alt)", "Container / Master / Mixed: seri numarası – <b>tanımlayıcı (S/M/5S) olmadan</b>",
+                      "<font name='Courier'>945654145</font>", "Yükseklik ≥ 9 mm (0,35\")"],
+                     ["Seri no barkodu – <b>Mixed-Master</b>", "F1 (sol alt)", "<b>M</b> (veya 4S) + seri numarası; M yalnızca barkodda, "
+                      "altındaki yazıda <b>yok</b>", "<font name='Courier'>M945654147</font>", "Yükseklik ≥ 9 mm (0,35\")"],
                      ["ASN barkodu", "D1 (sağı)", "<b>N</b> + ASN numarası", "<font name='Courier'>N10867530</font>", "Yükseklik ≈ 7 mm, blok içinde"]],
                     [28 * mm, 22 * mm, 55 * mm, 28 * mm, W - 133 * mm]))
     st.append(Spacer(1, 6))
@@ -407,7 +415,9 @@ def build(pages=None):
                    "Baskı kalitesi en az <b>C</b> notu (ISO/IEC 15416) olmalı – çizgiler kopuk, silik veya taşmış olmamalı."])
     st.append(callout("warn", "Seri barkodunda tanımlayıcı yok", "Ford GTL sertifikasyon kontrolünde çizgili seri barkodu, QR'daki seri numarasının <b>sadece rakam kısmını</b> "
                                                                "içermelidir: QR'da <font name='Courier'>M945654145</font> → barkodda <font name='Courier'>945654145</font>. "
-                                                               "Barkod programınızın başa kendiliğinden harf eklemediğini bir okuyucuyla okutup kontrol edin."))
+                                                               "Barkod programınızın başa kendiliğinden harf eklemediğini bir okuyucuyla okutup kontrol edin. "
+                                                               "<b>Tek istisna Mixed-Master:</b> bu etikette barkod tanımlayıcıyla başlar "
+                                                               "(<font name='Courier'>M945654147</font>), altındaki yazıda yine yalnızca rakamlar görünür."))
 
     # ---------------------------------------------------- adım 6
     st += step(6, "QR kod veri dizisini oluşturun", "En kritik adım: Ford'un okuyucuları bu diziyi birebir bekler")
@@ -428,8 +438,8 @@ def build(pages=None):
     st.append(P("Veri kayıtlarını aşağıdaki sırayla oluşturun. Sıra sertifikasyonda zorunlu değildir, ancak bu şablon Ford'un örneğiyle aynıdır "
                 "ve hiçbir zorunlu kaydı unutmamanızı sağlar:"))
     st.append(table([["Sıra", "DI", "Veri", "Değer yoksa"],
-                     ["1", "P", "Parça no (bölümler arası boşluk)", "Yazılır (Mixed etiketinde boş olabilir)"],
-                     ["2", "Q", "Miktar", "Yazılır (Mixed etiketinde boş olabilir)"],
+                     ["1", "P", "Parça no (bölümler arası boşluk)", "Mixed-Master'da <b>değersiz</b>: yalnızca P (Mixed'de boş olabilir)"],
+                     ["2", "Q", "Miktar", "Mixed-Master'da <b>değersiz</b>: yalnızca Q (Mixed'de boş olabilir)"],
                      ["3", "V", "Tedarikçi kodu", "Her zaman dolu"],
                      ["4", "D", "Etiket tarihi YYAAGG", "Her zaman dolu"],
                      ["5", "8V", "Müşteri (fabrika) kodu", "Her zaman dolu"],
@@ -477,12 +487,18 @@ def build(pages=None):
                    "Yeniden basılan (hasarlı) etiket aynı seri numarasıyla basılabilir; yeni bir kap için asla eski numara kullanılmaz.",
                    "Master etiketindeki miktar, paletteki tüm Container etiketlerinin toplamıdır; her Container ayrı seri numarası taşır."])
     st += step(8, "Karışık (mixed) yükleri ayarlayın", "Sadece farklı parça numaralarını aynı palette gönderiyorsanız")
-    st += bullets(["Paletteki her kutuya kendi parça no, açıklama ve miktarıyla etiket basılır.",
-                   "Yükün tamamına <b>Mixed</b> etiketi (seri DI <b>5S</b>, G1'de MIXED yazısı) basılır.",
-                   "Lojistik ortağı üzerinden giden yüklerde her parça numarası için <b>Mixed-Master</b> etiketi (seri DI <b>M</b>, G1'de MIXED MASTER) "
-                   "basılıp tek bir özet kartında toplanır; bu ek adım ASN/EDI'ye dahil edilmez.",
+    st += bullets(["Paletteki her kutuya kendi parça no, açıklama ve miktarıyla <b>Mixed</b> etiketi (seri DI <b>5S</b>, G1'de MIXED yazısı) basılır.",
+                   "Yükün (paletin) tamamına bir <b>Mixed-Master</b> etiketi (seri DI <b>M</b> veya 4S, G1'de MIXED MASTER) basılır. Bu etiket birçok parça "
+                   "numarasını kapsadığı için <b>parça numarası, açıklama ve miktar taşımaz</b>: PART (P) ve QTY (Q) blokları boş kalır, QR'da P ve Q "
+                   "tanımlayıcıları değersiz yazılır (<font name='Courier'>P&lt;GS&gt;Q&lt;GS&gt;V…</font>). Brüt ağırlık, kap no, ASN ve diğer alanlar normal doldurulur.",
+                   "Mixed-Master'ın F1 seri barkoduna seri DI eklenir: <font name='Courier'>M945654147</font>. Barkodun altındaki yazıda yalnızca "
+                   "<font name='Courier'>945654147</font> görünür.",
                    "Yüke ayrıca bir <b>yükleme listesi</b> (Mixed-Master Load List) eklenir: başlıkta ASN, fabrika kodu, dock ve tedarikçi kodu; her parça için "
                    "parça no (P), toplam miktar (Q) ve kutu sayısı – hem yazıyla hem 12,7 mm yüksekliğinde Code 128 barkodla."])
+    st.append(Spacer(1, 4))
+    st.append(callout("warn", "Ford GTL sertifikasyon geri bildirimi",
+                      "Parça numarası ve miktar içeren Mixed-Master etiketleri sertifikasyonda <b>reddedilmektedir</b> (P=S1TB S11779 AA, Q=130 gibi). "
+                      "Ayrıca seri barkodu M tanımlayıcısı olmadan (yalnızca 000000006) basılan Mixed-Master etiketleri için de düzeltme istenmektedir."))
 
     # ---------------------------------------------------- adım 9
     st += step(9, "Test edin ve son kontrolü yapın", "Ford'a göndermeden önce her etiket tipini bu listeyle kontrol edin")
@@ -493,6 +509,7 @@ def build(pages=None):
            ["☐", "Kontrol karakterleri gerçek", "Metinde '&lt;GS&gt;' yazısı GÖRÜNMÜYOR; kayıtlar arasında görünmez ayraç var"],
            ["☐", "Zorunlu tanımlayıcıların hepsi var", "P, Q, V, D, 8V, B, Z, L, 1L, N ve bir seri DI'ı (Adım 6 tablosu)"],
            ["☐", "Tek bir seri DI'ı, doğru tipte", "Container → S, Master ve Mixed-Master → M, Mixed → 5S"],
+           ["☐", "Mixed-Master'da parça no / miktar yok", "QR'da P ve Q değersiz; PART ve QTY blokları boş; seri barkodu M ile başlıyor"],
            ["☐", "Tekrar eden / tanımsız DI yok", "Aynı tanımlayıcı iki kez yok; C veya 18D gibi kullanılmayan kodlar yok"],
            ["☐", "DI ile değer bitişik", "Q65 doğru, 'Q 65' yanlış"],
            ["☐", "Tarih YYAAGG", "D260827 doğru; D27082026 yanlış"],
@@ -511,6 +528,9 @@ def build(pages=None):
     st.append(table([["Yanlış", "Doğru", "Neden"],
                      ["Master etiketinde <font name='Courier'>S945654145</font>", "<font name='Courier'>M945654145</font>", "Seri DI etiket tipine uymalı"],
                      ["QR'da hem <font name='Courier'>M…</font> hem <font name='Courier'>5S…</font>", "Sadece <font name='Courier'>M…</font>", "Tek seri DI"],
+                     ["Mixed-Master'da <font name='Courier'>PS1TB S11779 AA</font>, <font name='Courier'>Q130</font>",
+                      "<font name='Courier'>P&lt;GS&gt;Q&lt;GS&gt;</font> (değersiz), blok boş", "Mixed-Master tüm karışık yükü temsil eder"],
+                     ["Mixed-Master seri barkodu <font name='Courier'>945654147</font>", "<font name='Courier'>M945654147</font>", "Mixed-Master'da DI barkodun başında"],
                      ["Dock yok diye <font name='Courier'>1L</font> kaydını silmek", "<font name='Courier'>…&lt;GS&gt;1L&lt;GS&gt;…</font> (boş değer)", "Ford şablonu: DI yerinde kalır"],
                      ["<font name='Courier'>Q 65</font> / <font name='Courier'>Q000065</font>", "<font name='Courier'>Q65</font>", "Boşluk ve baştaki sıfır yasak"],
                      ["<font name='Courier'>D27082026</font>", "<font name='Courier'>D260827</font>", "QR tarihi YYAAGG"],
@@ -543,7 +563,9 @@ def build(pages=None):
     st.append(P("Ek – Örnek etiketler (Avrupa, 6×8 / A5)", "h1"))
     st.append(P("Aşağıdaki örnekler Ford GTL denetim kurallarına göre kontrol edilmiştir. Kendi etiketinizi bunlarla yan yana karşılaştırabilirsiniz.", "sub"))
     for lt, title in (("CONTAINER", "Container etiketi (seri DI: S)"), ("MASTER", "Master etiketi (seri DI: M, G1'de MASTER)"),
-                      ("MIXED-MASTER", "Mixed-Master etiketi (seri DI: M, G1'de MIXED MASTER)")):
+                      ("MIXED", "Mixed etiketi – karışık yükteki kutu (seri DI: 5S, G1'de MIXED)"),
+                      ("MIXED-MASTER", "Mixed-Master etiketi – karışık yükün tamamı (seri DI: M, G1'de MIXED MASTER; "
+                                       "parça no / miktar yok, seri barkodu M945654147)")):
         n = EX[lt]
         block = [P(title, "h2"), img(label_png(n), W * 0.86), Spacer(1, 3),
                  Paragraph("QR: " + escape(readable(n["_payload"])), S["mono"]), Spacer(1, 10)]

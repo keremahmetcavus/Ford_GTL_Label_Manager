@@ -24,8 +24,12 @@ SERIAL_DI_BY_TYPE = {"CONTAINER": ["S", "3S"], "MASTER": ["M", "4S"], "MIXED": [
 DEFAULT_DI = {t: v[0] for t, v in SERIAL_DI_BY_TYPE.items()}
 # Lisans plakası DI'ı: 1J en alt birim, 6J master (benzer parça), 5J mixed (farklı parça)
 LICENSE_DI_BY_TYPE = {"CONTAINER": "1J", "MASTER": "6J", "MIXED": "5J", "MIXED-MASTER": "5J", "ILVS-MIXED-MASTER": "5J"}
-# Parça / açıklama / miktar içermeyebilen (karışık yük) etiket tipleri
-PARTLESS_TYPES = {"MIXED", "ILVS-MIXED-MASTER"}
+# Parça no / açıklama / miktar TAŞIMAYAN etiket tipleri: Mixed-Master karışık yükün tamamını temsil eder;
+# parça no ve miktar Mixed (5S) kutu etiketlerinde yer alır (Ford GTL sertifikasyon geri bildirimi, 2026-10-07).
+# QR'da P ve Q DI'ları boş değerle kalır; 1D seri barkodu DI ile başlar (BAO §4.2).
+NO_PART_TYPES = {"MIXED-MASTER", "ILVS-MIXED-MASTER"}
+# Parça no / açıklama / miktarı İSTEĞE BAĞLI tipler (boşsa QR'da P/Q DI'ları boş değerle kalır, uyarı verilir)
+OPTIONAL_PART_TYPES = {"MIXED"}
 # Bölgeler: D1 bloğu Avrupa & Güney Amerika'da ASN (N + Code 128), diğerlerinde Line Feed Loc 2 (20L)
 REGIONS = {
     "EU": ("Avrupa", "N", "6x8"),
@@ -94,7 +98,7 @@ FIELDS = [
     F("sup_part", "Sup. Part #", "A2", False, False, "1P", 20, "A/N", "8", "8-10", "0.12", "Tedarikçi parça no (opsiyonel)", group="PRT", aliases=["sup part", "supplier part"]),
     F("delivery_doc", "ASN Numarası", "D1", False, True, "N", 8, "A/N", "3", "18-22", "0.271", "Delivery Doc / ASN no (maks 8). Avrupa & Güney Amerika'da D1'de Code 128 barkodlu basılır", group="LBL", aliases=["asn", "asn no", "asn number", "delivery doc", "delivery doc/asn", "asn numarasi"]),
     F("line_feed", "Line Feed Loc 2", "D1", False, False, "20L", 10, "A/N", "3", "18-22", "0.303", "Line Feed Location 2 (maks 10). K.Amerika/Asya/Afrika'da D1'de basılır; EDI'de yoksa boş", group="LBL", aliases=["line feed", "line feed loc", "line feed loc 2", "linefeed", "20l"]),
-    F("label_type", "Label Type", "G1", True, True, "", 17, "LIST", "3", "18-22", "0.303", "CONTAINER (S/3S), MASTER (M/4S), MIXED (5S), MIXED-MASTER (M/4S), ILVS-MIXED-MASTER (G, yalnız K.Amerika)", group="LBL", choices=LABEL_TYPES, default="CONTAINER"),
+    F("label_type", "Label Type", "G1", True, True, "", 17, "LIST", "3", "18-22", "0.303", "CONTAINER (S/3S), MASTER (M/4S), MIXED (5S, karışık yükteki kutu), MIXED-MASTER (M/4S, karışık yükün tamamı – parça no/miktar yok), ILVS-MIXED-MASTER (G, yalnız K.Amerika)", group="LBL", choices=LABEL_TYPES, default="CONTAINER"),
     F("label_date", "Label Date", "E1", True, True, "D", 9, "D", "4", "12-16", "0.212", "DDMMMYYYY (boşsa bugün)", group="LBL"),
     F("copies", "Label Count", "", False, False, "", 4, "INT", "", "", "", "Bu satırdan basılacak etiket adedi", group="LBL", default="1", aliases=["label copies", "copies", "adet"]),
     F("half_size", "Kutu Etiketi", "", False, True, "", 0, "BOOL", "", "", "", "TRUE = kutu etiketi (A4'e 4), FALSE = normal etiket (A4'e 2)", group="LBL", default="FALSE", aliases=["half size", "halfsize", "half", "kutu"]),
@@ -261,7 +265,8 @@ def validate_row(raw: dict, region: str = "EU"):
     """Bir satırı şartnameye göre doğrular. (norm, err, warn) döner."""
     norm, err, warn = {}, {}, {}
     lt_pre = norm_label_type(raw.get("label_type")) or "CONTAINER"
-    partless = lt_pre in PARTLESS_TYPES
+    nopart = lt_pre in NO_PART_TYPES
+    optpart = lt_pre in OPTIONAL_PART_TYPES
 
     def text_of(k):
         s = to_text(raw.get(k)).strip()
@@ -337,7 +342,7 @@ def validate_row(raw: dict, region: str = "EU"):
                     err[k] = "0 olamaz"
         if s and FORBIDDEN.search(s):
             err[k] = "% / $ + karakterleri kullanılamaz (şartname 6.2)"
-        if f.mandatory and not s and k not in err and not (partless and k in ("part", "description", "quantity")):
+        if f.mandatory and not s and k not in err and not ((nopart or optpart) and k in ("part", "description", "quantity")):
             err[k] = "Zorunlu alan (şartnamede 'X')"
         norm[k] = s
 
@@ -383,7 +388,12 @@ def validate_row(raw: dict, region: str = "EU"):
         err["serial_di"] = "%s etiketinde seri DI %s olmalı (GTL Technical Checks 2)" % (lt, " / ".join(SERIAL_DI_BY_TYPE[lt]))
     if lt == "ILVS-MIXED-MASTER" and region != "NA" and "label_type" not in err:
         warn["label_type"] = "ILVS Mixed-Master (G) sadece Kuzey Amerika sevkiyatlarında kullanılır"
-    if partless and not err:
+    if nopart:
+        for k in ("part", "description", "quantity"):
+            if norm.get(k) and k not in err:
+                err[k] = ("Mixed-Master etiketi karışık yükün tamamını temsil eder: parça no / açıklama / miktar olmamalı, boş bırakın "
+                          "(parça ve miktar Mixed (5S) kutu etiketlerinde yer alır – Ford GTL geri bildirimi)")
+    if optpart and not err:
         for k in ("part", "quantity"):
             if not norm.get(k):
                 warn.setdefault(k, "Karışık yük etiketi: boş bırakıldı, QR'da DI boş değerle yer alır")
@@ -449,11 +459,12 @@ def qr_payload(n: dict) -> str:
 
 
 def serial_barcode_data(n: dict, with_di: bool = False) -> str:
-    """1D seri no barkodu: GTL Technical Checks 5'e göre DI'sız seri no; ILVS (G) etiketlerinde G dahil."""
+    """1D seri no barkodu: GTL Technical Checks 5'e göre DI'sız seri no. Mixed-Master (M/4S) ve ILVS (G) etiketlerinde
+    DI barkodun başında yer alır (BAO §4.2, Ford GTL geri bildirimi); okunur satırda DI basılmaz."""
     di, s = n.get("serial_di") or "S", n.get("serial") or ""
     if not s:
         return ""
-    return di + s if (with_di or di == "G") else s
+    return di + s if (with_di or di == "G" or n.get("label_type") in NO_PART_TYPES) else s
 
 
 def readable(p) -> str:

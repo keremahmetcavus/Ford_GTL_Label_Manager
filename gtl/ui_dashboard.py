@@ -14,7 +14,8 @@ NEWS = [
     ("globe", "D1 bölgeye göre", "Avrupa & G.Amerika: ASN (N) + Code 128 • diğer bölgeler: Line Feed Loc 2 (20L)"),
     ("tag", "Seri DI ↔ etiket tipi", "Container S/3S • Master M/4S • Mixed 5S • Mixed-Master M/4S • ILVS G; QR'da tek seri DI"),
     ("qr", "Ford QR şablonu", "Zorunlu DI'lar değer yoksa boş bırakılarak yerinde tutulur; tekrar eden / tanımsız DI yok"),
-    ("barcode", "1D seri barkodu", "Normalize (DI'sız) seri no, ILVS etiketlerinde G hem 1D hem 2D'de"),
+    ("barcode", "1D seri barkodu", "Normalize (DI'sız) seri no • Mixed-Master: M/4S + seri no, ILVS: G + seri no (DI okunur satırda yok)"),
+    ("package", "Mixed-Master", "Karışık yükün tamamı: parça no / miktar yok, QR'da P ve Q değersiz"),
     ("ruler", "Etiket boyutu", "Amerika, Asya-Pasifik, Afrika 4×6\" • Avrupa ve diğerleri 6×8\" / A5"),
     ("certificate", "Sertifikasyon gönderimi", "Her etiket ayrı PDF (raster ≥ 300 DPI), ad: Kod_Container / _Master / _MixedMaster"),
 ]
