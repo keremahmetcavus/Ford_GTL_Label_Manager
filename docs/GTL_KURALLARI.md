@@ -37,7 +37,7 @@ Dokümanlar çeliştiğinde **sertifikasyon ekibinin dokümanı (Technical Check
 
 ## 3. QR verisi (ISO/IEC 15434 Format 06)
 
-`[)>` RS `06` GS kayıt GS kayıt … RS EOT. RS=0x1E, GS=0x1D, EOT=0x04. Q hata düzeltme, Byte modu, 2.586 × 2.549", modül ≈ 0.035" (tam etikette sürüm 14).
+`[)>` RS `06` GS kayıt GS kayıt … RS EOT. RS=0x1E, GS=0x1D, EOT=0x04. Q hata düzeltme, Byte modu, 2.586 × 2.549", modül ≈ 0.035" (tam etikette sürüm 14 = 2.555"; 4×6 ve 6×8'de aynı gerçek ölçü, etiketle büyütülmez; BAO 3.1 ölçüleri 4×6 için en az sayar ve büyütmeye izin verir, bu yüzden denetleyici büyük QR'ı uyarmaz).
 
 Kayıt sırası (`qr_elements`), **[KARAR]** Technical Checks örneğine göre:
 1. Her zaman, boşsa da DI ile: `P Q V D 8V B Z L 1L`
@@ -50,7 +50,8 @@ Biçimler: P = parça bölümleri **boşlukla** (`AB12 34567 CD`), B = kap taban
 ## 4. Alan doğrulama (`validate_row`)
 
 - Tüm metinler: yalnız ASCII 32–126 (Türkçe karakter yasak), büyük harfe çevrilir, `% / $ +` yasak.
-- Supplier ve Cust. Code: tam 5 A-Z0-9. Customer: `FORD` ile başlar, en fazla 30. Supplier name en fazla 35, açıklama 36.
+- UoM yalnız şu listeden seçilir (kullanıcı kararı): EA, PC, KG, GM, LT, ML, MT, MM, BX, PK, PL; boş bırakılabilir, barkodlanmaz.
+- Supplier GSDB ve Cust GSDB: tam 5 A-Z0-9. Customer: `FORD` ile başlar, en fazla 30. Supplier name en fazla 35, açıklama 36.
 - Part: `[\s-]+` ile bölünür, etikette tire, QR'da boşluk; en fazla 30.
 - Container: en fazla 2 bölüm; taban en fazla **9, Avrupa'da 8**; sonek en fazla 5.
 - Quantity: yalnız rakam, sıfır olamaz, en fazla 6. Gross weight: ondalık kabul edilir, `floor(x+0.5)` ile yuvarlanır (uyarı), 1'in altı 1.

@@ -41,12 +41,12 @@ LABEL_TYPE_FILE = {"CONTAINER": "Container", "MASTER": "Master", "MIXED": "Mixed
 
 # (kod, başlık, başlık rengi, hücre rengi)
 GROUPS = [
-    ("SUP", "TEDARİKÇİ ANAVERİSİ", "#9DC3E6", "#EEF5FC"),
-    ("CUS", "MÜŞTERİ ANAVERİSİ", "#A9D18E", "#F1F8EC"),
-    ("PRT", "PARÇA ANAVERİSİ", "#FFD966", "#FFF9E3"),
-    ("LBL", "ETİKET BİLGİSİ", "#B4A7D6", "#F3F0FA"),
-    ("PRD", "ÜRETİM BİLGİSİ", "#F4B183", "#FDF0E7"),
-    ("OTH", "DİĞER", "#D0D0D0", "#FFFFFF"),
+    ("SUP", "Supplier", "#9DC3E6", "#EEF5FC"),
+    ("CUS", "Customer", "#A9D18E", "#F1F8EC"),
+    ("PRT", "Part", "#FFD966", "#FFF9E3"),
+    ("LBL", "Label", "#B4A7D6", "#F3F0FA"),
+    ("PRD", "Production", "#F4B183", "#FDF0E7"),
+    ("OTH", "Other", "#D0D0D0", "#FFFFFF"),
 ]
 GROUP_TITLE = {g[0]: g[1] for g in GROUPS}
 GROUP_BY_CODE = {g[0]: g for g in GROUPS}
@@ -81,23 +81,29 @@ def F(key, header, block, mandatory, colReq, di, maxLen, ftype, lpb, font, heigh
                  aliases=list(o.get("aliases", [])), combo=bool(o.get("combo", False)))
 
 
+# Birim (UoM) yalnız bu listeden seçilir
+UOMS = ["EA", "PC", "KG", "GM", "LT", "ML", "MT", "MM", "BX", "PK", "PL"]
+UOM_DESC = {"EA": "Each", "PC": "Piece", "KG": "Kilogram", "GM": "Gram", "LT": "Litre", "ML": "Mililitre", "MT": "Metre", "MM": "Milimetre",
+            "BX": "Box", "PK": "Pack", "PL": "Pallet"}
+UOM_HELP = ", ".join("%s %s" % (u, UOM_DESC[u]) for u in UOMS)
+
 FIELDS = [
-    F("supplier", "Supplier", "A1", True, True, "V", 5, "A/N", "2", "32-36", "0.483", "Ford GSDB tedarikçi kodu (5 karakter). Seçince Supplier Name gelir", group="SUP", combo=True),
-    F("supplier_name", "Supplier Name (V)", "A1", True, True, "", 35, "A/N", "8", "6-7", "0.106", "Tedarikçi adı, tek satır (maks 35)", group="SUP", combo=True, aliases=["supplier name"]),
-    F("cust_code", "Cust. Code", "A2", True, True, "8V", 5, "A/N", "4", "12-16", "0.212", "Ford müşteri GSDB kodu (5). Seçince Customer Name gelir", group="CUS", combo=True, aliases=["cust code", "customer code"]),
+    F("supplier", "Supplier GSDB", "A1", True, True, "V", 5, "A/N", "2", "32-36", "0.483", "Ford GSDB tedarikçi kodu (5 karakter). Seçince Supplier Name gelir", group="SUP", combo=True, aliases=["supplier code"]),
+    F("supplier_name", "Supplier Name", "A1", True, True, "", 35, "A/N", "8", "6-7", "0.106", "Tedarikçi adı, tek satır (maks 35)", group="SUP", combo=True, aliases=["supplier name v"]),
+    F("cust_code", "Cust GSDB", "A2", True, True, "8V", 5, "A/N", "4", "12-16", "0.212", "Ford müşteri GSDB kodu (5). Seçince Customer Name gelir", group="CUS", combo=True, aliases=["cust code", "customer code", "customer gsdb"]),
     F("customer", "Customer Name", "A2", True, True, "", 30, "A/N", "8", "6-7", "0.106", "Müşteri fabrika adı, FORD ile başlamalı (maks 30)", group="CUS", combo=True, aliases=["customer"]),
-    F("part", "Part", "B1", True, True, "P", 30, "A/N", "1-1.5", "40-48", "0.675", "Ford parça no (PREFIX-BASE-SUFFIX). Seçince parça bilgileri gelir", group="PRT", combo=True),
-    F("description", "Description", "B1", True, True, "", 36, "A/N", "7", "10-12", "0.182", "Parça açıklaması (maks 36)", group="PRT", aliases=["desc"]),
+    F("part", "Part No", "B1", True, True, "P", 30, "A/N", "1-1.5", "40-48", "0.675", "Ford parça no (PREFIX-BASE-SUFFIX). Seçince parça bilgileri gelir", group="PRT", combo=True, aliases=["part number"]),
+    F("description", "Part Desc [Ford]", "B1", True, True, "", 36, "A/N", "7", "10-12", "0.182", "Parça açıklaması (maks 36)", group="PRT", aliases=["desc", "part desc", "part description"]),
     F("quantity", "Quantity", "C2", True, True, "Q", 6, "N", "2", "34-38", "0.483", "Miktar (sadece sayı, maks 6)", group="PRT", aliases=["qty"]),
-    F("uom", "UoM", "C2", False, False, "", 3, "A/N", "4", "16-18", "", "Birim (EA/PC ise gerekmez), barkodlanmaz", group="PRT", combo=True),
+    F("uom", "UoM", "C2", False, False, "", 3, "LIST", "4", "16-18", "", "Birim (EA/PC ise gerekmez), barkodlanmaz: " + UOM_HELP, group="PRT", choices=UOMS),
     F("container", "Container", "E1", True, True, "B", 15, "A/N", "5", "10-14", "0.182", "Ambalaj BASE-SUFFIX (base ≤9, Avrupa'da ≤8; suffix ≤5)", group="PRT", combo=True),
     F("gross_weight", "Gross Weight", "E1", True, True, "Z", 10, "N", "4", "12-16", "0.212", "Brüt ağırlık, tam sayı", group="PRT", combo=True),
+    F("weight_unit", "Weight Unit", "E1", False, False, "", 2, "LIST", "", "", "", "KG veya LB", group="PRT", choices=["KG", "LB"], default="KG"),
     F("dock_code", "Dock Code", "F2", False, True, "1L", 2, "A/N", "1-1.5", "46-50", "0.729", "Dock code (maks 2)", group="PRT", combo=True),
     F("storage_loc", "Storage Loc", "C1", False, True, "L", 10, "A/N", "3", "20-24", "0.303", "Storage location (maks 10)", group="PRT", combo=True),
-    F("weight_unit", "Weight Unit", "E1", False, False, "", 2, "LIST", "", "", "", "KG veya LB", group="PRT", choices=["KG", "LB"], default="KG"),
-    F("sup_part", "Sup. Part #", "A2", False, False, "1P", 20, "A/N", "8", "8-10", "0.12", "Tedarikçi parça no (opsiyonel)", group="PRT", aliases=["sup part", "supplier part"]),
+    F("line_feed", "Line Feed Loc 2", "D1", False, False, "20L", 10, "A/N", "3", "18-22", "0.303", "Line Feed Location 2 (maks 10). K.Amerika/Asya/Afrika'da D1'de basılır; EDI'de yoksa boş", group="PRT", combo=True, aliases=["line feed", "line feed loc", "line feed loc 2", "linefeed", "20l"]),
+    F("sup_part", "Supplier Part No", "A2", False, False, "1P", 20, "A/N", "8", "8-10", "0.12", "Tedarikçi parça no (opsiyonel)", group="PRT", aliases=["sup part #", "sup part", "supplier part"]),
     F("delivery_doc", "ASN Numarası", "D1", False, True, "N", 8, "A/N", "3", "18-22", "0.271", "Delivery Doc / ASN no (maks 8). Avrupa & Güney Amerika'da D1'de Code 128 barkodlu basılır", group="LBL", aliases=["asn", "asn no", "asn number", "delivery doc", "delivery doc/asn", "asn numarasi"]),
-    F("line_feed", "Line Feed Loc 2", "D1", False, False, "20L", 10, "A/N", "3", "18-22", "0.303", "Line Feed Location 2 (maks 10). K.Amerika/Asya/Afrika'da D1'de basılır; EDI'de yoksa boş", group="LBL", aliases=["line feed", "line feed loc", "line feed loc 2", "linefeed", "20l"]),
     F("label_type", "Label Type", "G1", True, True, "", 17, "LIST", "3", "18-22", "0.303", "CONTAINER (S/3S), MASTER (M/4S), MIXED (5S, karışık yükteki kutu), MIXED-MASTER (M/4S, karışık yükün tamamı – parça no/miktar yok), ILVS-MIXED-MASTER (G, yalnız K.Amerika)", group="LBL", choices=LABEL_TYPES, default="CONTAINER"),
     F("label_date", "Label Date", "E1", True, True, "D", 9, "D", "4", "12-16", "0.212", "DDMMMYYYY (boşsa bugün)", group="LBL"),
     F("copies", "Label Count", "", False, False, "", 4, "INT", "", "", "", "Bu satırdan basılacak etiket adedi", group="LBL", default="1", aliases=["label copies", "copies", "adet"]),
@@ -121,8 +127,10 @@ FBK = {f.key: f for f in FIELDS}
 MASTER = {
     "SUP": {"keys": ["supplier", "supplier_name"], "title": "Supplier"},
     "CUS": {"keys": ["cust_code", "customer"], "title": "Customer"},
-    "PRT": {"keys": ["part", "description", "quantity", "uom", "container", "gross_weight", "dock_code", "storage_loc", "weight_unit", "sup_part"], "title": "Part"},
+    "PRT": {"keys": ["part", "description", "quantity", "uom", "container", "gross_weight", "weight_unit", "dock_code", "storage_loc", "line_feed", "sup_part"], "title": "Part"},
 }
+# Tedarikçi – müşteri – parça eşleştirmesi (store.links); etiket formundaki listeler buna göre daralır
+LINK_KEYS = ["supplier", "cust_code", "part"]
 KEY_GROUP = {"supplier": "SUP", "cust_code": "CUS", "part": "PRT"}
 NAME_GROUP = {"supplier_name": "SUP", "customer": "CUS"}
 FIELD_GROUP = {k: g for g, m in MASTER.items() for k in m["keys"]}
@@ -694,9 +702,13 @@ class Painter:
             else:
                 i += 1
 
-    def qr(self, data, x, y, size, version=0):
+    def qr(self, data, x, y, size, version=0, max_in=None):
+        """max_in: gerçek (inç) en büyük kenar; etiket büyüse de QR bu ölçüyü geçmez."""
         rx, ry, rw, rh = self.box(x, y, size, size)
         s = min(rw, rh)
+        if max_in and s > max_in:
+            s = max_in
+            ry += min((rh - s) / 2, 0.10)  # üst kenardan en az 4 modül boşluk kalsın
         rx += (rw - s) / 2
         matrix = qr_matrix(data, version)
         n = len(matrix)
@@ -771,6 +783,7 @@ def _serial_bc(p, n):
     return serial_barcode_data(n, bool(p.o.get("serial_bc_di")))
 
 
+QR_FULL_IN = 73 * 0.035  # BAO 5.11.1: 2.586 × 2.549", modül ≈ 0.035" – 4×6 ve 6×8 etikette aynı gerçek ölçü (sürüm 14 = 73 modül)
 FULL_W, FULL_H, HALF_W, HALF_H = 6.0, 4.0, 6.0, 2.0
 
 
@@ -844,7 +857,7 @@ def draw_full(p: Painter, n: dict):
     di = n.get("serial_di") or "S"
     p.barcode(_serial_bc(p, n), 0, yF + 0.05, 2.00, 0.35)
     p.text(n.get("serial"), 2.02, yF + 0.06, 1.93, 0.32, (26, 30), "center")
-    p.qr(n["_payload"], 3.33, 0.07, 73 * 0.035, 14)
+    p.qr(n["_payload"], 3.33, 0.07, QR_FULL_IN, 14, max_in=QR_FULL_IN)
     gy = 2.80
     if n.get("lot"):
         p.title("LOT/BATCH", 3.23, gy)

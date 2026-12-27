@@ -31,7 +31,7 @@ ekran görüntüsü: `QT_QPA_PLATFORM=offscreen` font çizmez, gerçek platformd
 | `gtl/store.py` | `data/gtl_data.json` (anaveri, ayarlar, seri sayacı, geçmiş, taslak, denetim özetleri) |
 | `gtl/lazy.py` | `LazyModule`: ağır kütüphaneleri ilk kullanımda yükler (açılış hızı) |
 | `gtl/excel.py` | Excel şablonu ve anaveri içe/dışa aktarma (openpyxl) |
-| `gtl/ui_*.py`, `gtl/app.py` | PySide6 arayüzü: yan menü + 6 sayfa (Genel Bakış, Etiket Oluştur, Etiket Denetimi, Ana Veri, Basım Geçmişi, Ayarlar) |
+| `gtl/ui_*.py`, `gtl/app.py` | PySide6 arayüzü: yan menü + 5 sayfa (Etiket Oluştur, Etiket Denetimi, Ana Veri, Basım Geçmişi, Ayarlar) |
 | `gtl/ui_theme.py` | Tasarım dili (Control Center UI). Aynısı `~/.claude/skills/control-center-ui` skill'inde |
 | `docs/build_supplier_guide.py` | Tedarikçi ERP kurulum rehberi PDF üreticisi (Avrupa) |
 

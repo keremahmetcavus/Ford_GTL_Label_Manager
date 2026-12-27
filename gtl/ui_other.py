@@ -8,15 +8,16 @@ import os
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QGridLayout, QHBoxLayout,
-                               QLabel, QLineEdit, QSpinBox, QStyledItemDelegate, QTableWidget, QTableWidgetItem, QVBoxLayout,
+                               QLabel, QLineEdit, QSizePolicy, QSpinBox, QStyledItemDelegate, QTableWidget, QTableWidgetItem, QVBoxLayout,
                                QWidget)
 
 from . import excel
-from .core import FBK, GROUP_BY_CODE, LABEL_SIZES, MASTER, REGIONS, label_dims_mm, normalize_master
+from .core import FBK, KEY_GROUP, LABEL_SIZES, LINK_KEYS, MASTER, REGIONS, label_dims_mm, normalize_master
 from .ui_common import Busy, ask, esc, info, open_dialog, ro_item, save_dialog, scroll_of, toast, write_file
-from .ui_theme import C, Card, PageHeader, PillBar, button, kpi_row
+from .ui_theme import C, Card, Combo, PageHeader, PillBar, button, kpi_row
 
-GROUP_NAMES = {"SUP": "Tedarikçiler", "CUS": "Müşteriler", "PRT": "Parçalar"}
+GROUP_NAMES = {"SUP": "Tedarikçiler", "CUS": "Müşteriler", "PRT": "Parçalar", "LNK": "Eşleştirmeler"}
+TABLES = dict(MASTER, LNK={"keys": LINK_KEYS, "title": "Link"})  # LNK: store.links (tedarikçi – müşteri – parça)
 
 
 # ================================================================ anaveri
@@ -28,7 +29,7 @@ class ListDelegate(QStyledItemDelegate):
     def createEditor(self, parent, option, index):
         ch = self.choices_for_col(index.column())
         if ch is not None:
-            cb = QComboBox(parent)
+            cb = Combo(parent)
             cb.addItems([""] + ch)
             return cb
         ed = QLineEdit(parent)
@@ -93,6 +94,8 @@ class MasterPage(QWidget):
     def _choices(self, col):
         if col == 0:
             return None
+        if self.g == "LNK":
+            return sorted(self.store.master[KEY_GROUP[LINK_KEYS[col - 1]]])
         f = FBK[MASTER[self.g]["keys"][col - 1]]
         return f.choices if f.ftype == "LIST" else None
 
@@ -114,17 +117,19 @@ class MasterPage(QWidget):
         self._loading = True
         for g, k in self.kpi.items():
             k.set_value(len(self.store.master[g]))
-        self.pills.set_counts({g: len(self.store.master[g]) for g in GROUP_NAMES})
-        m = MASTER[self.g]
-        grp = GROUP_BY_CODE[self.g]
-        rows = sorted(self.store.master[self.g].values(), key=lambda r: str(r.get(m["keys"][0], "")))
+        self.pills.set_counts(dict({g: len(self.store.master[g]) for g in MASTER}, LNK=len(self.store.links)))
+        m = TABLES[self.g]
+        if self.g == "LNK":
+            rows = [dict(zip(LINK_KEYS, x)) for x in sorted(self.store.links)]
+        else:
+            rows = sorted(self.store.master[self.g].values(), key=lambda r: str(r.get(m["keys"][0], "")))
         self.table.clear()
         self.table.setColumnCount(len(m["keys"]) + 1)
         self.table.setRowCount(0)
-        for c, h in enumerate([""] + [FBK[k].header + (" *" if i == 0 else "") for i, k in enumerate(m["keys"])]):
+        for c, h in enumerate([""] + [FBK[k].header + (" *" if i == 0 or self.g == "LNK" else "") for i, k in enumerate(m["keys"])]):
             it = QTableWidgetItem(h)
             if c:
-                it.setBackground(QColor(grp[3]))
+                it.setToolTip(FBK[m["keys"][c - 1]].desc)
             self.table.setHorizontalHeaderItem(c, it)
         for r in rows:
             self._append(r)
@@ -134,8 +139,9 @@ class MasterPage(QWidget):
         self._loading = False
         self.dirty = False
         self.filter()
-        self.count.setText("%d kayıt • Supplier → Supplier Name • Cust. Code → Customer Name • Part → Description, Quantity, UoM, Container, Gross Weight, "
-                           "Dock Code, Storage Loc, Weight Unit, Sup. Part # • Silmek için soldaki kutucukları işaretleyin; değişiklikler Kaydet ile kalıcı olur." % len(rows))
+        about = ("Etiket formunda tedarikçi seçilince yalnız eşleştirilmiş müşteriler, müşteri seçilince eşleştirilmiş parçalar listelenir; kaydedilen "
+                 "etiketlerin üçlüleri buraya kendiliğinden eklenir") if self.g == "LNK" else "Kod seçilince diğer alanlar etiket formuna otomatik gelir"
+        self.count.setText("%d kayıt • %s • Silmek için soldaki kutucukları işaretleyin; değişiklikler Kaydet ile kalıcı olur." % (len(rows), about))
 
     def _append(self, r):
         i = self.table.rowCount()
@@ -144,7 +150,7 @@ class MasterPage(QWidget):
         pick.setFlags(Qt.ItemIsEnabled | Qt.ItemIsUserCheckable | Qt.ItemIsSelectable)
         pick.setCheckState(Qt.Unchecked)
         self.table.setItem(i, 0, pick)
-        for c, k in enumerate(MASTER[self.g]["keys"], start=1):
+        for c, k in enumerate(TABLES[self.g]["keys"], start=1):
             self.table.setItem(i, c, QTableWidgetItem(str(r.get(k, "") or "")))
         return i
 
@@ -176,11 +182,28 @@ class MasterPage(QWidget):
         self.render()
 
     def read_table(self):
-        keys = MASTER[self.g]["keys"]
+        keys = TABLES[self.g]["keys"]
         return [{k: (self.table.item(i, c).text().strip().upper() if self.table.item(i, c) else "") for c, k in enumerate(keys, start=1)}
                 for i in range(self.table.rowCount())]
 
+    def link_error(self, raw):
+        """Eşleştirme satırı üç dolu ve anaveride tanımlı koddan oluşur."""
+        return {k: "boş olamaz" if not raw.get(k) else "'%s' anaveride yok" % raw[k]
+                for k in LINK_KEYS if raw.get(k) not in self.store.master[KEY_GROUP[k]]}
+
+    def save_links(self):
+        rows = [r for r in self.read_table() if any(r.values())]
+        errs = ["Satır %d: " % (i + 1) + "; ".join("%s – %s" % (FBK[k].header, v) for k, v in e.items())
+                for i, e in enumerate(map(self.link_error, rows)) if e]
+        if errs:
+            return info(self, "Kaydedilmedi", "Hataları düzeltin:<br>" + "<br>".join(map(esc, errs[:20])))
+        self.store.replace_links([[r[k] for k in LINK_KEYS] for r in rows])
+        toast("%d eşleştirme kaydedildi" % len(self.store.links))
+        self.render()
+
     def save(self):
+        if self.g == "LNK":
+            return self.save_links()
         m = MASTER[self.g]
         items, errs, seen = [], [], set()
         for i, raw in enumerate(self.read_table()):
@@ -210,7 +233,7 @@ class MasterPage(QWidget):
 
     def export(self):
         path = save_dialog(self, "GTL_Anaveri.xlsx", "Excel (*.xlsx)")
-        if path and write_file(self, path, excel.export_master(self.store.master)):
+        if path and write_file(self, path, excel.export_master(self.store.master, self.store.links)):
             toast("Anaveri kaydedildi: " + os.path.basename(path))
 
     def import_(self):
@@ -221,9 +244,12 @@ class MasterPage(QWidget):
             rows, bad = excel.read_master(path)
         except Exception as e:
             return info(self, "Okunamadı", esc(str(e)))
-        ok = []
+        ok, links = [], []
         with Busy():
             for g, r, raw in rows:
+                if g == "LNK":
+                    links.append((r, {k: str(raw.get(k) or "").strip().upper() for k in LINK_KEYS}))
+                    continue
                 data, err = normalize_master(g, raw)
                 if err:
                     bad.append("%s satır %d: " % (MASTER[g]["title"], r) + "; ".join("%s – %s" % (FBK[k].header, v) for k, v in err.items()))
@@ -231,8 +257,13 @@ class MasterPage(QWidget):
                 ok.append((g, data))
             if ok:
                 self.store.save_master_many(ok)
+            for r, raw in links:  # kayıtlardan sonra: aynı dosyada gelen yeni kodlar da geçerli sayılır
+                err = self.link_error(raw)
+                if err:
+                    bad.append("Link satır %d: " % r + "; ".join("%s – %s" % (FBK[k].header, v) for k, v in err.items()))
+            n_link = self.store.add_links([[x[k] for k in LINK_KEYS] for _, x in links if not self.link_error(x)])
         self.render()
-        info(self, "Anaveri yüklendi", "%d kayıt eklendi / güncellendi." % len(ok)
+        info(self, "Anaveri yüklendi", "%d kayıt eklendi / güncellendi, %d yeni eşleştirme eklendi." % (len(ok), n_link)
              + ("<br><br>Aktarılmayan %d kayıt:<br>%s" % (len(bad), "<br>".join(map(esc, bad[:20]))) if bad else ""))
 
     def on_store_changed(self):
@@ -352,10 +383,10 @@ class SettingsPage(QWidget):
 
         c1 = Card("Bölge ve Etiket Boyutu", "globe")
         f1 = QFormLayout()
-        self.region = QComboBox()
+        self.region = Combo()
         for k, (name, d1, size) in REGIONS.items():
             self.region.addItem("%s (D1: %s, %s)" % (name, "ASN" if d1 == "N" else "Line Feed Loc 2", size.replace("x", "×")), k)
-        self.size = QComboBox()
+        self.size = Combo()
         self.size.addItem("Bölgeye göre otomatik", "auto")
         self.size.addItem("6×8 / A5 – 203.2 × 148.08 mm", "6x8")
         self.size.addItem("4×6 – 152.4 × 101.6 mm", "4x6")
@@ -375,10 +406,10 @@ class SettingsPage(QWidget):
 
         c2 = Card("Baskı", "print")
         f2 = QFormLayout()
-        self.page_mode = QComboBox()
+        self.page_mode = Combo()
         self.page_mode.addItem("A4 kağıt (normal A4'e 2, kutu A4'e 4)", "a4")
         self.page_mode.addItem("Etiket boyutunda sayfa (termal yazıcı)", "label")
-        self.half_mode = QComboBox()
+        self.half_mode = Combo()
         self.half_mode.addItem("Sadece kutu etiketi", "cut")
         self.half_mode.addItem("Normal boy stok + üstte Suppliers area", "stock")
         self.ox = dspin(-50, 50, 0.1, 1)
@@ -440,7 +471,13 @@ class SettingsPage(QWidget):
         grid.addWidget(c5, 2, 0, 1, 2)
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
-        outer.addWidget(scroll_of(body), 1)
+        for cb in (self.region, self.size, self.page_mode, self.half_mode):  # uzun seçenek metni kartı pencereden taşırmasın
+            cb.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            cb.setMinimumContentsLength(18)
+            cb.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        sa = scroll_of(body)
+        sa.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)  # büyük yazı ölçeğinde yine sığmazsa içerik erişilebilir kalsın
+        outer.addWidget(sa, 1)
         self.render()
 
     def _size_changed(self):

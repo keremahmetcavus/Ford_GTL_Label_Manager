@@ -608,6 +608,7 @@ def check_label(res, std, codes, tokens, g, ppi, opts, text_src, size_known):
                             if text_src == "image" else
                             "PDF'te metin bulunamadı (taranmış PDF): okunur yazı kontrolü yapılmadı. QR, barkod ve ölçü kontrolleri yapıldı.")
         return
+    res["hr_checked"] = True
     res["infos"].append("Okunur yazılar PDF metninden okundu (kesin).")
 
     def hr(fld, ref, value, block, size_key, label):
@@ -760,6 +761,11 @@ def _new_result(source, page, index, ppi=None, ppi_src=""):
             "ppi": ppi, "ppiSrc": ppi_src, "size_mm": None, "std": "", "rect": None}
 
 
+# Etiket sınırı bilinmeyen sayfada (ör. A4'te birden çok etiket) QR'dan etiket tahmini: (standart, QR / etiket genişliği, QR sağ kenarı, QR üst kenarı)
+QR_LAYOUTS = [("a5", 0.319, 0.927, 0.034), ("a5", 0.427, 0.982, 0.018), ("a5", 0.319, 0.982, 0.026), ("4x6", 0.426, 0.981, 0.018),
+              ("box8", 0.25, 0.96, 0.045), ("box6", 0.25, 0.96, 0.045)]
+
+
 def check_page(page, codes, opts):
     g, ppi, results = page["gray"], page["ppi"], []
     gh, gw = g.shape
@@ -775,18 +781,26 @@ def check_page(page, codes, opts):
         if not rect:
             qx0, qy0, qx1 = q["box"][0], q["box"][1], q["box"][2]
             qw = qx1 - qx0
-            kind = ("full" if qw / ppi >= 2.1 else "half") if ppi else (STANDARDS[opts["std"]]["kind"] if opts["std"] in STANDARDS else "full")
-            sk = opts["std"] if opts["std"] in STANDARDS else ("a5" if kind == "full" else "box8")
-            s = STANDARDS[sk]
-            kind = s["kind"]
-            Wp = s["w"] * ppi if ppi else qw / (0.427 if kind == "full" else 0.25)
-            Hp = Wp * s["h"] / s["w"]
-            fx, fy = (0.982, 0.018) if kind == "full" else (0.96, 0.045)
-            rect = [round(qx1 - fx * Wp), round(qy0 - fy * Hp), round(qx1 - fx * Wp + Wp), round(qy0 - fy * Hp + Hp)]
-            rect = [max(0, rect[0]), max(0, rect[1]), min(gw, rect[2]), min(gh, rect[3])]
-            r2, n = snap_rect(g, rect)
-            if n >= 3:
-                rect, how = [int(v) for v in r2], "çerçeve"
+            forced = opts["std"] if opts["std"] in STANDARDS else None
+            kind = STANDARDS[forced]["kind"] if forced else (("full" if qw / ppi >= 2.1 else "half") if ppi else "full")
+            # Olası etiket boyutu × QR yerleşimi (genişlik oranı, sağ kenar, üst kenar): çerçevesi en iyi oturan seçilir
+            best = None
+            for sk, frac, fx, fy in QR_LAYOUTS:
+                s = STANDARDS[sk]
+                if s["kind"] != kind or (forced and sk != forced):
+                    continue
+                Wp = s["w"] * ppi if ppi else qw / frac
+                Hp = Wp * s["h"] / s["w"]
+                r1 = [round(qx1 - fx * Wp), round(qy0 - fy * Hp), round(qx1 - fx * Wp + Wp), round(qy0 - fy * Hp + Hp)]
+                r1 = [max(0, r1[0]), max(0, r1[1]), min(gw, r1[2]), min(gh, r1[3])]
+                r2, n = snap_rect(g, r1)
+                score = (n if n >= 3 else 0, -sum(abs(a - b) for a, b in zip(r1, r2)) if n >= 3 else 0,
+                         -round(abs(qw / ppi - frac * s["w"]), 1) if ppi else 0)  # çerçeve yoksa QR ölçüsü en yakın yerleşim
+                if best is None or score > best[0]:
+                    best = (score, r1, r2)
+            rect = best[1]
+            if best[0][0]:
+                rect, how = [int(v) for v in best[2]], "çerçeve"
             else:
                 res["infos"].append("Etiket çerçevesi bulunamadı; etiket sınırları QR konumundan tahmin edildi (konum kontrolleri yaklaşık).")
         x0, y0, x1, y1 = rect
@@ -1009,6 +1023,7 @@ def run_check(files, opts, status=lambda m: None):
         except Exception as e:
             r = _new_result(name, 0, 0)
             r["findings"].append({"sev": HATA, "field": "Dosya", "ref": "-", "msg": "Dosya açılamadı: %s" % e, "expected": "", "found": "", "box": None})
+            r["path"] = path
             results.append(r)
             continue
         file_labels = []
@@ -1023,7 +1038,7 @@ def run_check(files, opts, status=lambda m: None):
                 r["rect"] = [0, 0, w, h]
                 labs.append(r)
             for r in labs:
-                r["_rgb"] = pg["rgb"]
+                r["_rgb"], r["path"] = pg["rgb"], path
                 if pg.get("isImage"):
                     if pg.get("ppi") and pg["ppi"] < 295:
                         r["findings"].append(_finding(UYARI, "Dosya çözünürlüğü", "Technical Checks 7", "Raster görüntü en az 300 DPI olmalı (düşük çözünürlükte barkodlar okunamayabilir)", "≥ 300 dpi", "%d dpi" % round(pg["ppi"])))
@@ -1035,8 +1050,87 @@ def run_check(files, opts, status=lambda m: None):
     check_batch(results)
     for r in results:
         r["annot"] = annotate(r)
+        r["audit"] = audit(r)
         r.pop("_rgb", None)
     return results
+
+
+# ---------------------------------------------------------------- QR içerik tablosu ve doğruluk
+DI_NAMES = {"P": "Part", "Q": "Quantity", "V": "Supplier", "D": "Label Date", "8V": "Cust. Code", "B": "Container", "Z": "Gross Weight",
+            "L": "Storage Loc", "1L": "Dock Code", "N": "ASN / Delivery Doc", "20L": "Line Feed Loc 2", "1P": "Sup. Part #", "1T": "Lot/Batch",
+            "15D": "Exp Date", "14D": "CASH Date", "1J": "License Plate", "5J": "License Plate", "6J": "License Plate"}
+# Okunur yazı bulgusunun alan adı → QR'daki DI (etiketteki yazı QR içeriğiyle uyuşmuyorsa QR satırı geçmez)
+_HR_DI = {"Supplier (V)": "V", "Cust. Code": "8V", "Part (P)": "P", "Quantity (Q)": "Q", "Serial No (HR)": "S", "Dock Code": "1L", "Storage Loc": "L",
+          "Delivery Doc/ASN": "N", "Line Feed Loc 2": "20L", "Container": "B", "Gross Weight": "Z", "Label Date": "D", "Exp Date": "15D"}
+STRUCT = "yapı"
+
+
+def _finding_di(f):
+    """Bulgunun ait olduğu QR elemanı: DI, "S" (seri no), STRUCT (QR yapısı) veya None (QR içeriği dışı kontrol)."""
+    fld = f["field"]
+    if fld.startswith("QR Serial") or fld == "Seri no tekrar":
+        return "S"
+    m = re.match(r"^QR .*\((\d{0,2}[A-Z])\)$", fld)
+    if m:
+        return "S" if m.group(1) in SERIAL_DIS else m.group(1)
+    if fld == "QR veri":
+        return "?" if f["expected"] == "DI + değer" else ("S" if f["found"] in SERIAL_DIS else f["found"])
+    if fld.startswith("QR") and f.get("cat") == "QR veri yapısı":
+        return STRUCT
+    if "uyuşmuyor" in f["msg"] and f["found"] != "-":
+        return _HR_DI.get(fld.split(" – ")[0])
+    return None
+
+
+def audit(r):
+    """Etiketin QR içerik tablosu ve denetim doğruluğu.
+
+    rows: [{di, name, value, state (ok/warn/err), expected, msg}], checks: [(ad, state)] (QR içeriği dışındaki kontroller),
+    passed / total / pct: hatasız kontrol oranı. Kontrol = QR yapısı + QR'daki (ve eksik) her veri elemanı + diğer kontrol grupları.
+    Uyarılar geçmiş sayılır; pct yalnız hiç hata yoksa 100 olur. QR okunamadıysa 0.
+    """
+    if not r.get("payload"):
+        return {"rows": [], "checks": [("QR okuma", "err")], "passed": 0, "total": 1, "pct": 0}
+    rows = [{"di": "", "name": "QR yapısı", "value": readable(r["payload"][:7]) + " … " + readable(r["payload"][-2:]), "f": []}]
+    for di, val in parse_payload(r["payload"])[0]:
+        name = "Seri No" if di in SERIAL_DIS else ("Tanınmayan veri" if di == "?" else DI_NAMES.get(di, "Desteklenmeyen DI"))
+        rows.append({"di": di, "name": name, "value": val, "f": []})
+    rest = []
+    for f in r["findings"]:
+        di = _finding_di(f)
+        if di is None:
+            rest.append(f)
+        elif di == STRUCT:
+            rows[0]["f"].append(f)
+        else:
+            hit = [x for x in rows[1:] if (x["di"] in SERIAL_DIS if di == "S" else x["di"] == di)]
+            if di == "?":
+                hit = [x for x in hit if x["value"][:20] == f["found"]] or hit
+            if not hit:
+                hit = [{"di": di, "name": "Seri No" if di == "S" else DI_NAMES.get(di, di), "value": None, "f": []}]
+                rows += hit
+            hit[-1 if "birden fazla" in f["msg"] else 0]["f"].append(f)
+    for x in rows:
+        fs = sorted(x.pop("f"), key=lambda f: f["sev"] != HATA)
+        x["state"] = "ok" if not fs else ("err" if fs[0]["sev"] == HATA else "warn")
+        x["expected"] = "\n".join(dict.fromkeys(str(f["expected"]) for f in fs if f["expected"] and "uyuşmuyor" not in f["msg"]))
+        x["msg"] = "\n".join(dict.fromkeys(f["msg"] + (" (etikette: %s)" % f["found"] if "uyuşmuyor" in f["msg"] else "") for f in fs))
+    checks = []
+    for c in CATEGORIES[1:]:
+        if c == "Okunur yazılar" and not r.get("hr_checked"):
+            continue
+        fs = [f for f in rest if f.get("cat") == c]
+        checks.append((c, "err" if any(f["sev"] == HATA for f in fs) else ("warn" if fs else "ok")))
+    states = [x["state"] for x in rows] + [s for _, s in checks]
+    passed = sum(1 for s in states if s != "err")
+    return {"rows": rows, "checks": checks, "passed": passed, "total": len(states), "pct": 100 * passed // len(states)}
+
+
+def accuracy(results):
+    """Birden çok etiketin toplam doğruluğu (%)."""
+    a = [r["audit"] for r in results]
+    total = sum(x["total"] for x in a)
+    return 100 * sum(x["passed"] for x in a) // total if total else 0
 
 
 # ---------------------------------------------------------------- işaretleme
@@ -1136,6 +1230,23 @@ def build_report(results, opts, files) -> bytes:
 
     cell = ps(7.5)
     cell_s = ps(7)
+    GRAY, LINE = colors.Color(64 / 255, 64 / 255, 64 / 255), colors.Color(0.8, 0.8, 0.8)
+    TINT = {"err": colors.Color(253 / 255, 232 / 255, 232 / 255), "warn": colors.Color(1, 243 / 255, 221 / 255)}
+    RESULT = {"ok": ("GEÇTİ", GREEN), "warn": ("UYARI", ORANGE), "err": ("KALDI", RED)}
+
+    def grid(head, rows, widths, tints=()):
+        t = Table([[P(h, ps(7, True, colors.white)) for h in head]] + rows, colWidths=[w * mm for w in widths], repeatRows=1)
+        t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), GRAY), ("GRID", (0, 0), (-1, -1), 0.3, LINE), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                               ("TOPPADDING", (0, 0), (-1, -1), 1.4), ("BOTTOMPADDING", (0, 0), (-1, -1), 1.4)]
+                              + [("BACKGROUND", (0, i), (-1, i), TINT[s]) for i, s in enumerate(tints, start=1) if s in TINT]))
+        return t
+
+    def qr_value(x):
+        return "(QR'da yok)" if x["value"] is None else (x["value"] or "(boş)")
+
+    mono = ps(7.5)  # Courier Türkçe harfleri (QR'daki hatalı Ş/İ, "(boş)") basamaz
+    mono_bad = ps(7.5, True, RED)
+    pct_all = accuracy(results)
     story = []
     n_bad = sum(1 for r in results if not r["ok"])
     story.append(P("GTL Etiket Denetim Raporu", ps(17, True)))
@@ -1146,29 +1257,48 @@ def build_report(results, opts, files) -> bytes:
                    % (stamp, std, REGION_NAMES.get(opts.get("region"), "Otomatik (QR verisinden)"), ", ".join(os.path.basename(f) for f in files)), ps(8.5)))
     story.append(Spacer(1, 3 * mm))
     ok = n_bad == 0 and bool(results)
-    banner = Table([[P("TÜM ETİKETLER UYGUN" if ok else "%d / %d ETİKET UYGUN DEĞİL" % (n_bad, len(results)), ps(13, True, colors.white))]], colWidths=[186 * mm], rowHeights=[11 * mm])
+    banner = Table([[P(("TÜM ETİKETLER UYGUN" if ok else "%d / %d ETİKET UYGUN DEĞİL" % (n_bad, len(results))) + "   –   DOĞRULUK %%%d" % pct_all, ps(13, True, colors.white))]], colWidths=[186 * mm], rowHeights=[11 * mm])
     banner.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), GREEN if ok else RED), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 3 * mm)]))
     story.append(banner)
     story.append(Spacer(1, 3 * mm))
     story.append(P("Toplam %d etiket, %d hata, %d uyarı." % (len(results), sum(r["nErr"] for r in results), sum(r["nWarn"] for r in results)), ps(9)))
+    story.append(P("Doğruluk = hatasız geçen kontrol / toplam kontrol. Kontroller: QR yapısı, QR'daki her veri elemanı (eksik olanlar dahil), seri numarası, "
+                   "barkodlar, okunur yazılar, ölçü ve yerleşim, dosya. Uyarılar geçmiş sayılır; QR okunamazsa doğruluk %0'dır.", ps(7.5)))
     story.append(Spacer(1, 2 * mm))
-    head = ["#", "Dosya / Sayfa", "Part", "Seri No", "Ölçü / Standart", "Hata", "Uyarı", "Sonuç"]
+    head = ["#", "Dosya / Sayfa", "Part", "Seri No", "Ölçü / Standart", "Hata", "Uyarı", "Doğruluk", "Sonuç"]
     rows = [[P(h, ps(7.5, True, colors.white)) for h in head]]
     for i, r in enumerate(results, start=1):
         sz = ("%.1f × %.1f mm\n" % tuple(r["size_mm"])) if r.get("size_mm") else ""
         stdn = STANDARDS[r["std"]]["name"].split(" (")[0] if r.get("std") in STANDARDS else "-"
         rows.append([P(i, cell), P("%s s.%s #%s" % (r["source"], r["page"], r["index"]), cell), P(r["fields"].get("part", ""), cell),
                      P(r["fields"].get("serial", ""), cell), P(sz + stdn, cell), P(r["nErr"], cell), P(r["nWarn"], cell),
+                     P("%%%d" % r["audit"]["pct"], ps(7.5, True, GREEN if r["ok"] else RED)),
                      P("UYGUN" if r["ok"] else "UYGUN DEĞİL", ps(7.5, True, GREEN if r["ok"] else RED))])
-    t = Table(rows, colWidths=[8 * mm, 48 * mm, 30 * mm, 24 * mm, 36 * mm, 12 * mm, 12 * mm, 24 * mm], repeatRows=1)
+    t = Table(rows, colWidths=[8 * mm, 44 * mm, 28 * mm, 23 * mm, 33 * mm, 10 * mm, 12 * mm, 16 * mm, 20 * mm], repeatRows=1)
     t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.Color(64 / 255, 64 / 255, 64 / 255)), ("GRID", (0, 0), (-1, -1), 0.3, colors.Color(0.8, 0.8, 0.8)),
                            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("TOPPADDING", (0, 0), (-1, -1), 1.6), ("BOTTOMPADDING", (0, 0), (-1, -1), 1.6)]))
     story.append(t)
+    story.append(Spacer(1, 5 * mm))
+    story.append(P("Kontrolü geçmeyen QR içerikleri", ps(11, True)))
+    story.append(Spacer(1, 1.5 * mm))
+    bad = []
+    for i, r in enumerate(results, start=1):
+        where = "%s s.%s #%s" % (r["source"], r["page"], r["index"])
+        if not r.get("payload"):
+            bad.append([P(i, cell_s), P(where, cell_s), "", P("QR", cell_s), P("(QR okunamadı)", mono_bad), "", P("\n".join(f["msg"] for f in r["findings"][:3]), cell_s)])
+        bad += [[P(i, cell_s), P(where, cell_s), P(x["di"], ps(7, True)), P(x["name"], cell_s), P(qr_value(x), mono_bad), P(x["expected"], cell_s), P(x["msg"], cell_s)]
+                for x in r["audit"]["rows"] if x["state"] == "err"]
+    if bad:
+        story.append(grid(["#", "Dosya / Sayfa", "DI", "Alan", "QR içeriği", "Beklenen", "Neden"], bad, [8, 34, 9, 25, 38, 28, 44]))
+    else:
+        story.append(P("Yok: tüm etiketlerde QR içeriğinin tamamı kontrolden geçti.", ps(8.5, True, GREEN)))
     story.append(Spacer(1, 4 * mm))
     story.append(P("İşaretler: kırmızı kutu = HATA (şartnameye aykırı), turuncu kutu = UYARI (kontrol edilmeli). Numaralar ilgili etiketin bulgu tablosundaki sıra numarasıdır.", ps(7.5)))
     for i, r in enumerate(results, start=1):
         story.append(PageBreak())
         story.append(P("Etiket %d – %s, sayfa %s, #%s   [%s]" % (i, r["source"], r["page"], r["index"], "UYGUN" if r["ok"] else "UYGUN DEĞİL"), ps(12, True, GREEN if r["ok"] else RED)))
+        au = r["audit"]
+        story.append(P("Doğruluk: %%%d  (%d / %d kontrol geçti)" % (au["pct"], au["passed"], au["total"]), ps(10, True, GREEN if r["ok"] else RED)))
         meta = "   |   ".join(x for x in [
             "Standart: " + STANDARDS[r["std"]]["name"] if r.get("std") in STANDARDS else "",
             "Ölçülen: %.1f × %.1f mm" % tuple(r["size_mm"]) if r.get("size_mm") else "",
@@ -1189,8 +1319,21 @@ def build_report(results, opts, files) -> bytes:
                 dw = dh * im2.width / im2.height
             story.append(RLImage(b, width=dw, height=dh))
             story.append(Spacer(1, 3 * mm))
+        if au["rows"]:
+            story.append(P("QR içeriği", ps(9, True)))
+            story.append(Spacer(1, 1 * mm))
+            qrows, tints = [], []
+            for x in au["rows"]:
+                word, col = RESULT[x["state"]]
+                qrows.append([P(x["di"], ps(7, True)), P(x["name"], cell_s), P(qr_value(x), mono_bad if x["state"] == "err" else mono),
+                              P(word, ps(7, True, col)), P(x["expected"], cell_s), P(x["msg"], cell_s)])
+                tints.append(x["state"])
+            story.append(grid(["DI", "Alan", "QR içeriği", "Sonuç", "Beklenen", "Açıklama"], qrows, [10, 32, 48, 15, 30, 51], tints))
+            story.append(Spacer(1, 1.5 * mm))
+            story.append(P("Diğer kontroller:  " + "   |   ".join("%s: %s" % (c, RESULT[s][0]) for c, s in au["checks"]), ps(7.5)))
+            story.append(Spacer(1, 2 * mm))
         if r.get("payload"):
-            story.append(P("QR verisi: " + readable(r["payload"]), ps(6.5, font="Courier", lead=8)))
+            story.append(P("QR verisi: " + readable(r["payload"]), ps(6.5, lead=8)))
             story.append(Spacer(1, 2 * mm))
         head = ["No", "Seviye", "Alan", "Şartname", "Açıklama", "Beklenen", "Bulunan"]
         rows = [[P(h, ps(7, True, colors.white)) for h in head]]

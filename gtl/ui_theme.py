@@ -1,10 +1,13 @@
 """Tasarım dili: koyu lacivert yan menü, beyaz kartlar, KPI kutuları, hap filtreler, adım çubuğu."""
 from __future__ import annotations
 
-from PySide6.QtCore import QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
-from PySide6.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout,
-                               QWidget)
+import os
+import time
+
+from PySide6.QtCore import QDir, QEvent, QModelIndex, QPoint, QRect, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap, QStandardItem, QStandardItemModel
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QCompleter, QFrame, QHBoxLayout, QLabel, QLineEdit, QListView, QPushButton, QSizePolicy, QStyle,
+                               QStyledItemDelegate, QVBoxLayout, QWidget)
 
 C = {
     "navy": "#0b2a5b", "navy2": "#0d3a7e", "primary": "#1559d6", "primary_d": "#0f47b0", "bg": "#f3f5f9",
@@ -14,11 +17,13 @@ C = {
 }
 
 ICON_FONT = "Segoe MDL2 Assets"
+# Stil sayfasındaki url(ui:...) görselleri; arama öneki, klasör yolunda boşluk / Türkçe karakter olsa da çalışır
+QDir.addSearchPath("ui", os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "ui"))
 GLYPH = {
     "home": "", "dashboard": "", "tag": "", "check": "", "checkcircle": "", "data": "",
     "chart": "", "settings": "", "add": "", "import": "", "export": "", "download": "",
     "upload": "", "search": "", "filter": "", "print": "", "eye": "", "doc": "",
-    "delete": "", "copy": "", "refresh": "", "warn": "", "error": "", "clock": "",
+    "edit": "\ue70f", "delete": "", "copy": "", "refresh": "", "warn": "", "error": "", "clock": "",
     "image": "", "list": "", "save": "", "folder": "", "play": "", "user": "",
     "chevron": "", "history": "", "qr": "", "barcode": "", "clear": "", "undo": "",
     "package": "", "certificate": "", "shield": "", "globe": "", "ruler": "", "info": "",
@@ -49,6 +54,198 @@ def glyph_label(name: str, color: str, px: int = 20) -> QLabel:
     l = QLabel(GLYPH.get(name, "?"))
     l.setStyleSheet("QLabel{%scolor:%s;background:transparent;}" % (icon_css(px), color))
     return l
+
+
+class PopupDelegate(QStyledItemDelegate):
+    """Açılan liste satırı: üzerinde açık gri, seçili satır açık mavi + onay işareti (combo verilirse)."""
+    ROW = 30
+
+    def __init__(self, parent=None, combo=None):
+        super().__init__(parent)
+        self.combo = combo
+
+    def sizeHint(self, option, index):
+        w = option.fontMetrics.horizontalAdvance(str(index.data() or ""))
+        return QSize(w + (33 if self.combo else 18), self.ROW)
+
+    def paint(self, p, option, index):
+        r = option.rect
+        chosen = self.combo is not None and index.row() == self.combo.currentIndex()
+        p.save()
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        if chosen or option.state & QStyle.State_Selected:
+            p.setBrush(QColor(C["info_bg"] if chosen else "#eef2f8"))
+            p.drawRoundedRect(QRectF(r).adjusted(0, 1, 0, -1), 5, 5)
+        p.setPen(QColor(C["primary_d"] if chosen else C["text"]))
+        p.setFont(option.font)
+        tr = r.adjusted(9, 0, -24 if self.combo else -9, 0)
+        p.drawText(tr, Qt.AlignVCenter | Qt.AlignLeft, option.fontMetrics.elidedText(str(index.data() or ""), Qt.ElideRight, tr.width()))
+        hint = index.data(Combo.HINT)
+        if hint:
+            p.setPen(QColor(C["muted"]))
+            p.drawText(tr.adjusted(38, 0, 0, 0), Qt.AlignVCenter | Qt.AlignLeft, str(hint))
+            p.setPen(QColor(C["primary_d"] if chosen else C["text"]))
+        if chosen:
+            f = QFont(ICON_FONT)
+            f.setPixelSize(12)
+            p.setFont(f)
+            p.drawText(r.adjusted(0, 0, -9, 0), Qt.AlignVCenter | Qt.AlignRight, GLYPH["check"])
+        p.restore()
+
+
+class Combo(QComboBox):
+    """Açılır kutu ("Sade" tasarım): liste kutunun altında ayrı, yuvarlak köşeli kart olarak açılır.
+
+    Uygulamadaki tüm açılır kutular bu sınıftan kurulur. Liste ilk açılışta hazırlanır (sayfa kurulumu yavaşlamasın).
+    """
+    HINT = Qt.UserRole + 7  # satırın sağında soluk açıklama (isteğe bağlı)
+    GAP = 4
+    MAX_ROWS = 12
+
+    def _setup_popup(self):
+        v = QListView()
+        v.setObjectName("comboPopup")
+        v.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setView(v)
+        self.setItemDelegate(PopupDelegate(self, self))
+        box = v.parentWidget()
+        box.setWindowFlags(Qt.Popup | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
+        box.setFrameShape(QFrame.NoFrame)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.layout().setContentsMargins(0, 0, 0, 0)
+        box.setAttribute(Qt.WA_TranslucentBackground)  # yuvarlak köşelerin dışı saydam
+        QApplication.setEffectEnabled(Qt.UI_AnimateCombo, False)  # açılma canlandırması saydam pencerede iz bırakıyor
+
+    def showPopup(self):
+        if self.view().objectName() != "comboPopup":
+            self._setup_popup()
+        super().showPopup()
+        v = self.view()
+        box = v.window()
+        if box is self.window() or not self.count():
+            return
+        area = self.screen().availableGeometry()
+        w = min(max(self.width(), v.sizeHintForColumn(0) + 10 + (10 if self.count() > self.MAX_ROWS else 0)), area.width())
+        h = min(self.count(), self.MAX_ROWS) * PopupDelegate.ROW + 10
+        top = self.mapToGlobal(QPoint(0, 0))
+        y = top.y() + self.height() + self.GAP
+        if y + h > area.bottom() and top.y() - self.GAP - h >= area.top():
+            y = top.y() - self.GAP - h  # altta yer yoksa üstte aç
+        x = max(area.left(), min(top.x(), area.right() - w + 1))
+        box.setGeometry(QRect(x, y, w, h))
+        box.layout().activate()
+        v.scrollTo(self.model().index(self.currentIndex(), self.modelColumn()), QListView.PositionAtCenter)
+
+
+def style_completer(comp):
+    """Yazarken çıkan öneri listesi, açılır kutu listesiyle aynı görünür."""
+    v = comp.popup()
+    v.setObjectName("completerPopup")
+    v.setItemDelegate(PopupDelegate(v))
+
+
+class SearchDelegate(QStyledItemDelegate):
+    """Arama listesi satırı: kod + soluk açıklama; UserRole'ü boş satır bilgi notudur."""
+
+    def sizeHint(self, option, index):
+        return QSize(100, 32 if index.data(Qt.UserRole) else 26)
+
+    def paint(self, p, option, index):
+        r, code, name = option.rect, index.data(Qt.UserRole), str(index.data(Qt.UserRole + 1) or "")
+        p.save()
+        p.setRenderHint(QPainter.Antialiasing)
+        fm = option.fontMetrics
+        if not code:
+            p.setFont(option.font)
+            p.setPen(QColor(C["muted"]))
+            p.drawText(r.adjusted(9, 0, -9, 0), Qt.AlignVCenter | Qt.AlignLeft, fm.elidedText(name, Qt.ElideRight, r.width() - 18))
+            p.restore()
+            return
+        chosen = code == self.parent().property("current")
+        if chosen or option.state & QStyle.State_Selected:
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(C["info_bg"] if chosen else "#eef2f8"))
+            p.drawRoundedRect(QRectF(r).adjusted(3, 1, -3, -1), 5, 5)
+        f = QFont(option.font)
+        f.setWeight(QFont.DemiBold)
+        p.setFont(f)
+        p.setPen(QColor(C["primary_d"] if chosen else C["text"]))
+        p.drawText(r.adjusted(11, 0, -9, 0), Qt.AlignVCenter | Qt.AlignLeft, code)
+        x = 11 + p.fontMetrics().horizontalAdvance(code) + 12
+        p.setFont(option.font)
+        p.setPen(QColor(C["muted"]))
+        p.drawText(r.adjusted(x, 0, -9, 0), Qt.AlignVCenter | Qt.AlignLeft, fm.elidedText(name, Qt.ElideRight, r.width() - x - 9))
+        p.restore()
+
+
+class SearchBox(QLineEdit):
+    """Aramalı alan (search help): tıklayınca tanımlı kayıtlar altında listelenir, yazdıkça kod ve açıklamada arar.
+
+    source(metin) → [(kod, açıklama)]; kodu boş satır bilgi notu olarak (seçilemez) gösterilir. Serbest kod yazılabilir.
+    """
+    picked = Signal(str)
+
+    def __init__(self, text="", source=None):
+        super().__init__(text)
+        self.source = source
+        self._closed = 0.0
+        self._model = QStandardItemModel(self)
+        self.comp = QCompleter(self._model, self)
+        self.comp.setCompletionMode(QCompleter.UnfilteredPopupCompletion)
+        self.comp.setMaxVisibleItems(10)
+        self.comp.setWidget(self)
+        v = self.comp.popup()
+        v.setObjectName("completerPopup")
+        v.setItemDelegate(SearchDelegate(v))
+        v.installEventFilter(self)
+        self.comp.activated[QModelIndex].connect(self._pick)
+        self.addAction(QIcon("ui:down.png"), QLineEdit.TrailingPosition).triggered.connect(self.open_list)
+        self.textEdited.connect(lambda _: self._show(self.text()))
+
+    def _pick(self, ix):
+        code = ix.data(Qt.UserRole)
+        if code:
+            self.setText(code)
+            self.picked.emit(code)
+
+    def _show(self, q):
+        rows = self.source(q.strip().upper()) if self.source and not self.isReadOnly() else []
+        v = self.comp.popup()
+        if not rows:
+            return v.hide()
+        self._model.clear()
+        for code, name in rows:
+            it = QStandardItem(code or name)
+            it.setData(code, Qt.UserRole)
+            it.setData(name, Qt.UserRole + 1)
+            it.setEnabled(bool(code))
+            self._model.appendRow(it)
+        v.setProperty("current", self.text().strip().upper())
+        r = self.rect()
+        r.setWidth(max(r.width(), 340))
+        self.comp.complete(r)
+
+    def open_list(self):
+        """Tüm uygun kayıtları listeler (alandaki metinden bağımsız)."""
+        if self.isEnabled() and time.monotonic() - self._closed > 0.2:  # açık listeyi kapatan tıklama yeniden açmasın
+            self.setFocus()
+            self._show("")
+
+    def eventFilter(self, o, e):
+        if e.type() == QEvent.Hide and o is self.comp.popup():
+            self._closed = time.monotonic()
+        return super().eventFilter(o, e)
+
+    def mousePressEvent(self, e):
+        super().mousePressEvent(e)
+        if e.button() == Qt.LeftButton and self.cursor().shape() == Qt.IBeamCursor:
+            QTimer.singleShot(0, self.open_list)
+
+    def keyPressEvent(self, e):
+        if e.key() in (Qt.Key_Down, Qt.Key_F4) and not self.comp.popup().isVisible():
+            return self.open_list()
+        super().keyPressEvent(e)
 
 
 class ScaledImage(QLabel):
@@ -112,6 +309,11 @@ QScrollArea > QWidget > QWidget { background: transparent; }
 QPushButton { padding: 8px 14px; border: 1px solid #c9d2e3; background: #ffffff; border-radius: 8px; font-size: 13px; }
 QPushButton:hover { background: #f2f5fb; }
 QPushButton:disabled { color: #9aa3b2; }
+QPushButton#rowbtn { padding: 0; border: 1px solid transparent; background: transparent; border-radius: 6px; }
+QPushButton#rowbtn[act="edit"]:hover { background: %(info_bg)s; border-color: %(primary)s; }
+QPushButton#rowbtn[act="eye"]:hover { background: %(ok_bg)s; border-color: %(ok)s; }
+QPushButton#rowbtn[act="copy"]:hover { background: %(warn_bg)s; border-color: %(warn)s; }
+QPushButton#rowbtn[act="delete"]:hover { background: %(err_bg)s; border-color: %(err)s; }
 QPushButton[primary="true"] { background: %(primary)s; color: #ffffff; border-color: %(primary)s; font-weight: 600; }
 QPushButton[primary="true"]:hover { background: %(primary_d)s; }
 QPushButton[primary="true"]:disabled { background: #9db6e8; border-color: #9db6e8; }
@@ -125,6 +327,26 @@ QHeaderView::section { background: #f5f7fb; color: %(title)s; padding: 8px 6px; 
 QTableCornerButton::section { background: #f5f7fb; border: 0; }
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox { padding: 6px 8px; border: 1px solid #c9d2e3; border-radius: 6px; background: #ffffff; }
 QTableWidget QLineEdit, QTableWidget QComboBox { border: 0; border-radius: 0; padding: 2px; }
+QComboBox::drop-down { subcontrol-origin: border; subcontrol-position: center right; width: 26px; border: 0; background: transparent; }
+QComboBox::down-arrow { image: url(ui:down.png); width: 10px; height: 10px; }
+QComboBox::down-arrow:on { image: url(ui:up.png); }
+QComboBox::down-arrow:disabled { image: url(ui:down_off.png); }
+QComboBox { combobox-popup: 0; }
+QComboBox:hover { border-color: #8b97ab; }
+QComboBox:focus, QComboBox:on { border-color: %(primary)s; }
+QComboBox:disabled { background: %(bg)s; color: #9aa3b2; border-color: %(line)s; }
+QComboBox[invalid="true"] { border-color: %(err)s; }
+QListView#comboPopup, QListView#completerPopup { background: #ffffff; border: 1px solid #d5dceb; padding: 4px; outline: 0; }
+QListView#comboPopup { border-radius: 8px; }
+QListView#completerPopup { padding: 0; }
+QAbstractSpinBox::up-button, QAbstractSpinBox::down-button { subcontrol-origin: border; width: 24px; border: 0; background: transparent; }
+QAbstractSpinBox::up-button { subcontrol-position: top right; margin: 1px 1px 0 0; border-top-right-radius: 5px; }
+QAbstractSpinBox::down-button { subcontrol-position: bottom right; margin: 0 1px 1px 0; border-bottom-right-radius: 5px; }
+QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover { background: #e8effd; }
+QAbstractSpinBox::up-arrow { image: url(ui:up.png); width: 10px; height: 10px; }
+QAbstractSpinBox::down-arrow { image: url(ui:down.png); width: 10px; height: 10px; }
+QAbstractSpinBox::up-arrow:disabled, QAbstractSpinBox::up-arrow:off { image: url(ui:up_off.png); }
+QAbstractSpinBox::down-arrow:disabled, QAbstractSpinBox::down-arrow:off { image: url(ui:down_off.png); }
 QListWidget { border: 0; background: transparent; }
 #stepbar { background: #ffffff; border: 1px solid %(line)s; border-radius: 12px; }
 #stepNum { border-radius: 15px; background: #ffffff; border: 2px solid #9aa6bb; color: #5b667a; font-weight: 700; }
@@ -132,6 +354,16 @@ QListWidget { border: 0; background: transparent; }
 #stepNum[done="true"] { background: %(ok)s; border-color: %(ok)s; color: white; }
 #stepText { font-size: 15px; color: %(text)s; }
 #hint { color: %(muted)s; font-size: 12px; }
+QScrollBar { background: transparent; border: 0; margin: 0; }
+QScrollBar:vertical { width: 10px; }
+QScrollBar:horizontal { height: 10px; }
+QScrollBar::handle { background: #c3cbd9; border-radius: 3px; margin: 2px; }
+QScrollBar::handle:hover, QScrollBar::handle:pressed { background: #8b97ab; }
+QScrollBar::handle:vertical { min-height: 32px; }
+QScrollBar::handle:horizontal { min-width: 32px; }
+QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; border: 0; }
+QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
+QAbstractScrollArea::corner { background: transparent; border: 0; }
 QToolTip { background: #14213d; color: white; border: 0; padding: 6px; }
 """ % C
 

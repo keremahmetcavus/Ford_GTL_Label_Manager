@@ -21,11 +21,12 @@ EXE – TAŞINABİLİR (PORTABLE) PAKET (PYTHON KURULU OLMAYAN BİLGİSAYARLAR)
   dist\Ford_GTL_Label_Manager\data klasörü derleme sırasında korunur)
 
 MENÜLER
-  Genel Bakış     : basım / denetim özeti, uygulanan 2026 kuralları
-  Etiket Oluştur  : grid, anaveriden otomatik doldurma, Excel şablon, canlı önizleme + kontrol listesi,
+  Etiket Oluştur  : etiket listesi (Düzenle / Görüntüle / Kopyala / Sil, durum: Basıldı, Eksik Veri, Hatalı Veri, Hazır),
+                    Etiket Ekle formu, anaveriden otomatik doldurma, Excel şablon,
                     PDF (A4 veya etiket boyutunda sayfa), Mixed-Master yükleme listesi, sertifika paketi
   Etiket Denetimi : PDF / görüntü etiketleri QR, Code 128, okunur yazı, ölçü ve sertifikasyon kurallarına
-                    göre denetler, hataları numaralı işaretler, PDF rapor kaydeder
+                    göre denetler; listede doğruluk yüzdesi, PDF raporda QR içerik tablosu ve
+                    kontrolü geçmeyen içerikler
   Ana Veri        : Tedarikçi / Müşteri / Parça (Excel'e aktar / Excel'den yükle)
   Basım Geçmişi   : basılan seri numaraları (365 gün tekrar kontrolü)
   Ayarlar         : sevkiyat bölgesi, etiket boyutu, baskı, seri no sayacı, yedek al / geri yükle

@@ -14,12 +14,11 @@ from .core import setup_fonts
 from .store import Store
 from .ui_check import CheckPage
 from .ui_common import Toast, set_toast
-from .ui_dashboard import DashboardPage
 from .ui_labels import LabelsPage
 from .ui_other import HistoryPage, MasterPage, SettingsPage
 from .ui_theme import C, STYLE, glyph_label, icon
 
-NAV = [("dash", "Genel Bakış", "dashboard", "Operasyon"), ("labels", "Etiket Oluştur", "tag", "Operasyon"),
+NAV = [("labels", "Etiket Oluştur", "tag", "Operasyon"),
        ("check", "Etiket Denetimi", "checkcircle", "Operasyon"), ("master", "Ana Veri", "data", "Veri"),
        ("hist", "Basım Geçmişi", "chart", "Raporlar"), ("set", "Ayarlar", "settings", "Sistem")]
 
@@ -125,7 +124,6 @@ class MainWindow(QMainWindow):
         # (build_rest) ya da ilk açıldıklarında kurulur. Açılışı hızlandırır; görünüm ve davranış aynıdır.
         self.stack = QStackedWidget()
         self.factories = {
-            "dash": lambda: DashboardPage(self.store, self.go),
             "labels": lambda: LabelsPage(self.store),
             "check": lambda: CheckPage(self.store),
             "master": lambda: MasterPage(self.store),
@@ -147,8 +145,6 @@ class MainWindow(QMainWindow):
         if p is None:
             p = self.pages[key] = self.factories[key]()
             self.stack.addWidget(p)
-            if key == "check":
-                p.checked.connect(lambda _: self.pages["dash"].render() if "dash" in self.pages else None)
         return p
 
     def build_rest(self):
@@ -165,9 +161,7 @@ class MainWindow(QMainWindow):
         meta = next(n for n in NAV if n[0] == key)
         self.crumb1.setText(meta[3])
         self.crumb2.setText(meta[1])
-        if key == "dash":
-            page.render()
-        elif key == "hist":
+        if key == "hist":
             page.render()
         elif key == "set":
             page.render()

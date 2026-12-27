@@ -4,7 +4,7 @@ from __future__ import annotations
 import io
 
 
-from .core import (FBK, FIELD_GROUP, FIELDS, GROUP_BY_CODE, GROUP_TITLE, HEADER_LOOKUP, MASTER, norm_header,
+from .core import (FBK, FIELD_GROUP, FIELDS, GROUP_BY_CODE, GROUP_TITLE, HEADER_LOOKUP, LINK_KEYS, MASTER, norm_header,
                    parse_bool_safe, to_text)
 
 
@@ -84,20 +84,20 @@ def read_template(path):
     aoa = _sheet_rows(ws)
     fatal, warns = [], []
     hr, colmap = -1, {}
-    for r in range(min(len(aoa), 15)):
-        keys = [HEADER_LOOKUP.get(norm_header(v)) for v in (aoa[r] or [])]
-        if len([k for k in keys if k]) >= 3:
-            hr = r
-            for c, v in enumerate(aoa[r] or []):
-                k = keys[c]
-                if k:
-                    if k in colmap.values():
-                        warns.append("'%s' kolonu birden fazla, ilki kullanıldı" % v)
-                    else:
-                        colmap[c] = k
-                elif v is not None and v != "":
-                    warns.append("Tanınmayan kolon yok sayıldı: '%s'" % v)
-            break
+    # Başlık satırı: en çok kolon adı tanınan satır (üstteki grup satırı da "Supplier / Customer / Part" içerir)
+    cand = [[HEADER_LOOKUP.get(norm_header(v)) for v in (row or [])] for row in aoa[:15]]
+    best = max(range(len(cand)), key=lambda r: len({k for k in cand[r] if k}), default=-1)
+    if best >= 0 and len({k for k in cand[best] if k}) >= 3:
+        hr = best
+        for c, v in enumerate(aoa[hr] or []):
+            k = cand[hr][c]
+            if k:
+                if k in colmap.values():
+                    warns.append("'%s' kolonu birden fazla, ilki kullanıldı" % v)
+                else:
+                    colmap[c] = k
+            elif v is not None and v != "":
+                warns.append("Tanınmayan kolon yok sayıldı: '%s'" % v)
     if hr < 0:
         return [], ["Başlık satırı bulunamadı. Uygulamadan indirilen şablonu kullanın."], warns
     present = set(colmap.values())
@@ -114,7 +114,7 @@ def read_template(path):
     return rows, fatal, warns
 
 
-def export_master(master) -> bytes:
+def export_master(master, links=()) -> bytes:
     from openpyxl import Workbook
     from openpyxl.styles import Font
     from openpyxl.utils import get_column_letter
@@ -129,6 +129,13 @@ def export_master(master) -> bytes:
             ws.column_dimensions[get_column_letter(c)].width = 24
             ws.cell(row=1, column=c).font = Font(bold=True)
             ws.cell(row=1, column=c).fill = _fill(GROUP_BY_CODE[g][2])
+    ws = wb.create_sheet("Links")  # tedarikçi – müşteri – parça eşleştirmeleri
+    ws.append([FBK[k].header for k in LINK_KEYS])
+    for x in links:
+        ws.append(list(x))
+    for c in range(1, 4):
+        ws.column_dimensions[get_column_letter(c)].width = 24
+        ws.cell(row=1, column=c).font = Font(bold=True)
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
@@ -139,7 +146,7 @@ def read_master(path):
     """[(grup, satır_no, raw)] ve hata listesi döndürür."""
     wb = load_workbook(path, data_only=True)
     out, bad = [], []
-    for g, m in MASTER.items():
+    for g, m in list(MASTER.items()) + [("LNK", {"title": "Link", "keys": LINK_KEYS})]:
         name = next((s for s in wb.sheetnames if s.lower().startswith(m["title"].lower())), None)
         if not name:
             continue

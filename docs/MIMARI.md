@@ -20,19 +20,20 @@ Fontlar `fonts/`: `narrowBold.ttf` (Liberation Sans Narrow Bold – etiket kalı
 { "app": "Ford_GTL_Label_Manager",
   "master": { "SUP": {"<supplier>": {"supplier":"","supplier_name":""}},
               "CUS": {"<cust_code>": {"cust_code":"","customer":""}},
-              "PRT": {"<part>": {"part","description","quantity","uom","container","gross_weight","dock_code","storage_loc","weight_unit","sup_part"}} },
+              "PRT": {"<part>": {"part","description","quantity","uom","container","gross_weight","weight_unit","dock_code","storage_loc","line_feed","sup_part"}} },
+  "links": [["<supplier>","<cust_code>","<part>"], …],   // tedarikçi – müşteri – parça eşleştirmeleri
   "settings": { "region":"EU|SA|NA", "label_size":"auto|6x8|4x6|custom", "page_mode":"a4|label", "serial_bc_di":false,
                 "label_w_mm":203.2, "label_h_mm":148.08, "box_h_mm":74.04, "offset_x_mm":0, "offset_y_mm":0,
                 "xdim":0.015, "border":true, "slashed_zero":true, "half_mode":"cut|stock", "serial_digits":9 },
   "next_serial": 1,
   "jobs":   [ {"at":"ISO UTC","by":"","file":"x.pdf","count":n,"labels":[{"s":"S000000001","p":"","q":"","t":"","h":false}],"serials":[...]} ],
-  "draft":  [ {<grid satırı: FIELDS anahtarları>} ],
+  "draft":  [ {<etiket satırı: FIELDS anahtarları + isteğe bağlı "_printed": basım zamanı>} ],
   "checks": [ {"at","files","total","ok","err"} ] }
 ```
 Yazma atomik (geçici dosya + `os.replace`). Yedek dosyası (`backup_data`) aynı yapıda, `version: 1`. Jobs en fazla 1000, checks 200, draft 400 satır.
 
-Grid satırı alanları (`FIELDS`, sırayla): supplier, supplier_name, cust_code, customer, part, description, quantity, uom, container,
-gross_weight, dock_code, storage_loc, weight_unit, sup_part, delivery_doc, line_feed, label_type, label_date, copies, half_size,
+Etiket satırı alanları (`FIELDS`, sırayla): supplier, supplier_name, cust_code, customer, part, description, quantity, uom, container,
+gross_weight, weight_unit, dock_code, storage_loc, line_feed, sup_part, delivery_doc, label_type, label_date, copies, half_size,
 lot, exp_date, cash_date, shift, work_center, control_item, part_control, finis, gpirs, license_plate, serial_di, serial.
 Her alanın başlık, blok, DI, maks uzunluk, tip (A/N, N, D, LIST, INT, BOOL), grup ve Excel başlık eşanlamlıları `core.FIELDS`'tadır.
 
@@ -52,14 +53,20 @@ Her alanın başlık, blok, DI, maks uzunluk, tip (A/N, N, D, LIST, INT, BOOL), 
 2. `prepare_page`: zxing ile çöz; QR döndürülmüşse 90° adımlarla düzelt.
 3. `check_page`: her QR için etiket dikdörtgenini bul (sayfa boyutu standartsa tüm sayfa; değilse QR konumundan tahmin + `snap_rect` çerçeve yakalama), standardı seç (`choose_std`), kodları ve kelimeleri etikete göre kırp.
 4. `check_label`: GTL_KURALLARI.md §6 kuralları. Bulgu: `{sev, field, ref, msg, expected, found, box, cat}`.
-5. `_file_checks`, `check_batch` (dosyalar arası seri tekrarı, sıralama, numaralama), `annotate` (numaralı kırmızı/turuncu kutular), `build_report` (reportlab platypus).
+5. `_file_checks`, `check_batch` (dosyalar arası seri tekrarı, sıralama, numaralama), `annotate` (numaralı kırmızı/turuncu kutular).
+6. `audit(r)` → `r["audit"]`: QR içerik tablosu (`rows`: di, name, value, state, expected, msg; QR'da olmayan zorunlu DI `value=None`), QR dışı kontrol grupları (`checks`) ve doğruluk
+   (`passed/total/pct`). Doğruluk = hatasız kontrol / toplam kontrol; kontroller: QR yapısı + her QR elemanı + seri no, barkodlar, okunur yazılar (yalnız metinli PDF), ölçü, dosya.
+   Uyarı geçmiş sayılır, hata varsa asla %100 olmaz, QR okunamazsa %0. Bulgu → DI eşlemesi `_finding_di` alan adından yapılır: yeni QR bulgusu `QR Ad (DI)` biçiminde adlandırılmalı.
+7. `build_report` (reportlab platypus): özet + doğruluk, "Kontrolü geçmeyen QR içerikleri" tablosu, etiket başına işaretli görsel + QR içerik tablosu + bulgular.
 
 ## 5. Arayüz
 
 `app.MainWindow`: yan menü (`NAV`) + üst çubuk (breadcrumb, geçmişte arama, avatar) + `QStackedWidget`.
-- `LabelsPage`: bölge seçici, KPI, filtreli grid (`GridDelegate`, Excel yapıştırma, anaveriden otomatik doldurma), canlı önizleme (250 ms gecikmeli) + 5 kategorili kontrol listesi, PDF / yükleme listesi / sertifika paketi, adım çubuğu, taslak otomatik kaydı (2.5 sn).
-- `CheckPage`: dosya ekleme (sürükle-bırak, klasör), seçenekler, `QThread` içinde denetim, liste + işaretli görsel + kategori listesi / bulgu tablosu, rapor.
-- `MasterPage`, `HistoryPage`, `SettingsPage`, `DashboardPage`.
+- `LabelsPage`: bölge seçici, sade etiket listesi (satır düğmeleri Düzenle / Görüntüle / Kopyala / Sil; Supplier GSDB, Cust GSDB, Part No, Label Type, Label Count, Kutu Etiketi, Durum), PDF / yükleme listesi / sertifika paketi, adım çubuğu, taslak otomatik kaydı (2.5 sn).
+  - `LabelForm`: ekleme/düzenleme formu; anaveriden otomatik doldurma, alan altında hata; eksik veriyle kaydedilebilir. `LabelView`: önizleme + 5 kategorili kontrol listesi.
+  - `row_status`: Basıldı (`_printed`; içerik değişince veya kopyada silinir) / Eksik Veri / Hatalı Veri / Hazır. `print_scope`: seçili satırlar, seçim yoksa basılmamış tümü.
+- `CheckPage`: dosya ekleme (sürükle-bırak, klasör), seçenekler, `QThread` içinde denetim, dosya başına tek satır (Dosya, Durum: doğruluk yüzdesi), rapor. Ayrıntılar yalnız PDF raporunda.
+- `MasterPage`, `HistoryPage`, `SettingsPage`.
 Diyaloglar `ui_common.dialog()` (HTML gövde + butonlar), bildirim `toast()`.
 
 ## 6. Derleme ve dağıtım

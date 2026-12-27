@@ -10,7 +10,7 @@ import json
 import os
 import tempfile
 
-from .core import MASTER
+from .core import KEY_GROUP, LINK_KEYS, MASTER
 
 DEFAULT_SETTINGS = {"region": "EU", "label_size": "auto", "page_mode": "a4", "serial_bc_di": False,
                     "label_w_mm": 203.2, "label_h_mm": 148.08, "box_h_mm": 74.04, "offset_x_mm": 0, "offset_y_mm": 0,
@@ -32,6 +32,7 @@ class Store:
     def __init__(self, path: str = DATA_FILE):
         self.path = path
         self.master: dict[str, dict[str, dict]] = {g: {} for g in MASTER}
+        self.links: list[tuple] = []  # (tedarikçi, müşteri, parça) eşleştirmeleri
         self.settings = dict(DEFAULT_SETTINGS)
         self.next_serial = 1
         self.job_list: list[dict] = []
@@ -48,6 +49,7 @@ class Store:
             d = {}
         for g in MASTER:
             self.master[g] = dict(d.get("master", {}).get(g, {}))
+        self.links = self._clean_links(d.get("links"))
         self.settings = dict(DEFAULT_SETTINGS, **(d.get("settings") or {}))
         self.next_serial = int(d.get("next_serial") or 1)
         self.job_list = list(d.get("jobs") or [])
@@ -56,7 +58,7 @@ class Store:
 
     def _write(self):
         os.makedirs(os.path.dirname(self.path), exist_ok=True)
-        body = {"app": "Ford_GTL_Label_Manager", "master": self.master, "settings": self.settings,
+        body = {"app": "Ford_GTL_Label_Manager", "master": self.master, "links": self.links, "settings": self.settings,
                 "next_serial": self.next_serial, "jobs": self.job_list, "draft": self.draft, "checks": self.check_list}
         fd, tmp = tempfile.mkstemp(dir=os.path.dirname(self.path), suffix=".tmp")
         try:
@@ -101,9 +103,43 @@ class Store:
 
     def replace_master_group(self, g, items: list[dict]):
         k0 = MASTER[g]["keys"][0]
+        gone = set(self.master[g]) - {d[k0] for d in items}
         self.master[g] = {d[k0]: dict(d) for d in items}
+        c = LINK_KEYS.index(k0)
+        self.links = [x for x in self.links if x[c] not in gone]  # silinen kaydın eşleştirmeleri de kalkar
         self._write()
         self.emit()
+
+    # ------------------------------------------------------------ eşleştirmeler
+    @staticmethod
+    def _clean_links(items) -> list[tuple]:
+        out = {}
+        for x in items or []:
+            t = tuple(str(v or "").strip().upper() for v in x)
+            if len(t) == 3 and all(t):
+                out[t] = 1
+        return list(out)
+
+    def add_links(self, items) -> int:
+        """Yeni (tedarikçi, müşteri, parça) üçlülerini ekler; eklenen sayısını döner."""
+        new = self._clean_links(self.links + list(items))
+        n = len(new) - len(self.links)
+        if n:
+            self.links = new
+            self._write()
+        return n
+
+    def replace_links(self, items):
+        self.links = self._clean_links(items)
+        self._write()
+        self.emit()
+
+    def linked(self, key: str, **sel) -> list[str]:
+        """key alanı için, seçili alanlarla (supplier=…, cust_code=…) eşleşen ve anaveride duran kodlar."""
+        i = LINK_KEYS.index(key)
+        want = [(LINK_KEYS.index(k), v) for k, v in sel.items() if v]
+        m = self.master[KEY_GROUP[key]]
+        return sorted({x[i] for x in self.links if x[i] in m and all(x[c] == v for c, v in want)})
 
     # ------------------------------------------------------------ ayarlar & seri no
     def save_settings(self, s):
@@ -172,7 +208,7 @@ class Store:
     def backup_data(self) -> dict:
         return {"app": "Ford_GTL_Label_Manager", "version": 1, "at": _now_iso(), "settings": self.settings,
                 "next_serial": self.peek_serial(), "master": {g: list(m.values()) for g, m in self.master.items()},
-                "jobs": self.jobs()}
+                "links": [list(x) for x in self.links], "jobs": self.jobs()}
 
     def restore(self, data: dict) -> int:
         n = 0
@@ -183,6 +219,7 @@ class Store:
                     if r.get(k0):
                         self.master[g][r[k0]] = dict(r)
                         n += 1
+        self.links = self._clean_links(self.links + list(data.get("links") or []))
         if data.get("settings"):
             self.settings = dict(DEFAULT_SETTINGS, **data["settings"])
         if data.get("next_serial") and int(data["next_serial"]) > self.peek_serial():
